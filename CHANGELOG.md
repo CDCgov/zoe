@@ -13,6 +13,12 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
   in the CIGAR string to infer starting location
 - Removed allocation from `cut_to_start` on `Nucleotides`, `AminoAcids`, and
   `QualityScores`
+- The storage of parameters in pHMMs via `LayerParams` has changed. The match
+  emission parameters are stored in their corresponding layer rather than offset
+  as before. The structure of `CorePhmm` has been altered accordingly, including
+  altered constructors and indexing. `GetLayer` is replaced with a new
+  `GetParams`. Traversal methods now require `T: PhmmNumber`. Infallible
+  indexing is removed
 
 ### Removed
 

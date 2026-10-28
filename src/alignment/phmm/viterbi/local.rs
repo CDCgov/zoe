@@ -4,10 +4,10 @@ use crate::alignment::{
     AlignOp, Alignment, AlignmentStates,
     phmm::{
         InvalidModelError, LocalPhmm, PhmmNumber,
-        components::LayerParams,
+        components::TransitionParams,
         indexing::{
-            AlnIndex, AlnIndexRange, AlnIndexable, Begin, DpIndex, End, GetLayer, GetMapping, GetModule, IndexRangeInner,
-            LastResidue, PhmmLen,
+            AlnIndex, AlnIndexRange, AlnIndexable, Begin, DpIndex, End, GetMapping, GetModule, IndexRangeInner, LastResidue,
+            PhmmLen,
         },
         modules::PrecomputedLocalModule,
         state::{
@@ -56,8 +56,8 @@ impl<T: PhmmNumber> LocalBestScore<T> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn update_last_layer<const S: usize>(
-        &mut self, layer: &LayerParams<T, S>, mut match_val: T, mut delete_val: T, mut insert_val: T,
+    fn update_last_layer(
+        &mut self, source_transition: &TransitionParams<T>, mut match_val: T, mut delete_val: T, mut insert_val: T,
         query_idx: impl AlnIndex, seq: &[u8], begin: &PrecomputedLocalModule<T>, end: &PrecomputedLocalModule<T>,
     ) {
         use crate::alignment::phmm::state::PhmmState::*;
@@ -66,9 +66,9 @@ impl<T: PhmmNumber> LocalBestScore<T> {
         self.update(match_val, query_idx, LastResidue, seq, end);
 
         // Option 2: Go through END state
-        match_val += layer.transition[(Match, Match)];
-        delete_val += layer.transition[(Delete, Match)];
-        insert_val += layer.transition[(Insert, Match)];
+        match_val += source_transition[(Match, Match)];
+        delete_val += source_transition[(Delete, Match)];
+        insert_val += source_transition[(Insert, Match)];
         let enter_val = begin.score(query_idx, End);
 
         let (state, mut score) = best_state_or_enter(match_val, delete_val, insert_val, enter_val);
@@ -121,12 +121,8 @@ impl<T: PhmmNumber, const S: usize> LocalPhmm<'_, T, S> {
             return Err(InvalidModelError::IncompatibleModule.into());
         }
 
-        let (end, layers) = self.layers().split_last();
-
         let query_dim = seq.len() + 1;
-        // This is equivalent to self.seq_len()+1, but may help with bounds
-        // checking
-        let phmm_dim = layers.len() + 1;
+        let phmm_dim = self.core.layers.len() + 1;
 
         let mut v_m = vec![T::INFINITY; query_dim];
         for (i, value) in v_m.iter_mut().enumerate() {
@@ -141,7 +137,10 @@ impl<T: PhmmNumber, const S: usize> LocalPhmm<'_, T, S> {
 
         let mut best_score: LocalBestScore<T> = LocalBestScore::default();
 
-        for layer in layers {
+        let mut source_transition = &self.core.begin_transition;
+        let mut source_insert = &self.core.begin_emission_insert;
+
+        for target in &self.core.layers {
             let mut cur_m = v_m[0];
 
             let start = query_dim * j;
@@ -170,23 +169,24 @@ impl<T: PhmmNumber, const S: usize> LocalPhmm<'_, T, S> {
                     let next_layer_idx = j + 1;
 
                     let (state, best) = best_state_or_enter(
-                        match_val + layer.transition[(Match, Match)],
-                        delete_val + layer.transition[(Delete, Match)],
-                        insert_val + layer.transition[(Insert, Match)],
+                        match_val + source_transition[(Match, Match)],
+                        delete_val + source_transition[(Delete, Match)],
+                        insert_val + source_transition[(Insert, Match)],
                         begin_mod.score_unchecked(i, next_layer_idx),
                     );
 
-                    (state, best + layer.emission_match[x_idx])
+                    (state, best + target.emission_match[x_idx])
                 };
 
                 traceback_next_row[i + 1].set_match(state_m);
                 cur_m = std::mem::replace(&mut v_m[i + 1], match_score);
 
-                let (state_i, insert_score) = update_insert(layer, x_idx, match_val, delete_val, insert_val);
+                let (state_i, insert_score) =
+                    update_insert(source_transition, source_insert, x_idx, match_val, delete_val, insert_val);
                 traceback_curr_row[i + 1].set_insert(state_i);
                 v_i[i + 1] = insert_score;
 
-                let (state_d, delete_score) = update_delete(layer, match_val, delete_val, insert_val);
+                let (state_d, delete_score) = update_delete(source_transition, match_val, delete_val, insert_val);
                 traceback_next_row[i].set_delete(state_d);
                 v_d[i] = delete_score;
             }
@@ -194,7 +194,7 @@ impl<T: PhmmNumber, const S: usize> LocalPhmm<'_, T, S> {
             let i = seq.len();
             best_score.update(cur_m, LastResidue, DpIndex(j), seq, &end_mod);
 
-            let (state_d, delete_score) = update_delete(layer, cur_m, v_d[i], v_i[i]);
+            let (state_d, delete_score) = update_delete(source_transition, cur_m, v_d[i], v_i[i]);
             traceback_next_row[i].set_delete(state_d);
             v_d[i] = delete_score;
 
@@ -202,6 +202,9 @@ impl<T: PhmmNumber, const S: usize> LocalPhmm<'_, T, S> {
             // No version of alignment can enter a match state after BEGIN
             // without consuming a base
             v_m[0] = T::INFINITY;
+
+            source_transition = &target.transition;
+            source_insert = &target.emission_insert;
         }
 
         // Calculate last column of insertion table and previous states for END
@@ -209,15 +212,33 @@ impl<T: PhmmNumber, const S: usize> LocalPhmm<'_, T, S> {
         let start = query_dim * j;
         let traceback_curr_row = &mut traceback.data[start..start + query_dim];
         for (i, x_idx) in seq.iter().map(|x| self.mapping().to_index(*x)).enumerate() {
-            best_score.update_last_layer(end, v_m[i], v_d[i], v_i[i], DpIndex(i), seq, &begin_mod, &end_mod);
+            best_score.update_last_layer(
+                source_transition,
+                v_m[i],
+                v_d[i],
+                v_i[i],
+                DpIndex(i),
+                seq,
+                &begin_mod,
+                &end_mod,
+            );
 
-            let (state_i, insert_score) = update_insert(end, x_idx, v_m[i], v_d[i], v_i[i]);
+            let (state_i, insert_score) = update_insert(source_transition, source_insert, x_idx, v_m[i], v_d[i], v_i[i]);
             traceback_curr_row[i + 1].set_insert(state_i);
             v_i[i + 1] = insert_score;
         }
 
         let i = seq.len();
-        best_score.update_last_layer(end, v_m[i], v_d[i], v_i[i], LastResidue, seq, &begin_mod, &end_mod);
+        best_score.update_last_layer(
+            source_transition,
+            v_m[i],
+            v_d[i],
+            v_i[i],
+            LastResidue,
+            seq,
+            &begin_mod,
+            &end_mod,
+        );
 
         // This is a necessary check, otherwise the traceback may panic
         if best_score.score.is_impossible() {

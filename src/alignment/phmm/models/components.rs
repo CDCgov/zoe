@@ -2,8 +2,8 @@
 //! [`TransitionParams`], [`EmissionParams`], [`LayerParams`], and [`CorePhmm`].
 use crate::alignment::phmm::{
     InvalidModelError, PhmmNumber,
-    at_least_two::VecAtLeast2,
-    indexing::{GetLayer, GetLayerMut},
+    indexing::{AlnIndex, GetParams},
+    non_empty_vec::NonEmptyVec,
     state::{PhmmState, PhmmStateArr},
 };
 use std::ops::{Index, IndexMut};
@@ -206,83 +206,107 @@ impl<T: PhmmNumber, const S: usize> Default for LayerParams<T, S> {
 /// The core profile hidden Markov model (pHMM) used by [`GlobalPhmm`],
 /// [`LocalPhmm`], [`DomainPhmm`], and [`SemiLocalPhmm`].
 ///
-/// This includes the layers of the pHMM without any modules at the beginning or
-/// end. This struct guarantees that the pHMM corresponds to a reference length
-/// of at least one (at least [`LayerParams`] elements).
-///
-/// Internally, each element stores:
-///
-/// - The transition probabilities into the insert state within the current
-///   layer, as well as the insert state's emission probabilities
-/// - The transition probabilities from the current layer's states into the next
-///   layer's match and delete states, as well as the next layer's emission
-///   probabilities for the match state
-///
-/// The first element's match state is the BEGIN state, while the last element's
-/// transition probabilities reflect the probabilities entering the END state.
-///
-/// Note that this is different from
-/// [SAM](https://tr.soe.ucsc.edu/sites/default/files/technical-reports/UCSC-CRL-96-22.pdf),
-/// which instead has:
-///
-/// - The emission probabilities for the insert and match states are stored in
-///   that layer
-/// - The transition probabilities from the previous layer to the current layer
-///   are stored
-///
 /// [`GlobalPhmm`]: crate::alignment::phmm::models::GlobalPhmm
 /// [`DomainPhmm`]: crate::alignment::phmm::models::DomainPhmm
 /// [`LocalPhmm`]: crate::alignment::phmm::models::LocalPhmm
 /// [`SemiLocalPhmm`]: crate::alignment::phmm::models::SemiLocalPhmm
 #[derive(Clone, Eq, PartialEq, Debug)]
-pub struct CorePhmm<T, const S: usize>(pub(crate) VecAtLeast2<LayerParams<T, S>>);
+pub struct CorePhmm<T, const S: usize> {
+    /// The transition parameters for exiting the Begin state of the pHMM. The
+    /// transitions exiting [`Delete`] are not used.
+    ///
+    /// [`Delete`]: PhmmState::Delete
+    pub begin_transition: TransitionParams<T>,
+
+    /// The emission parameters for the insert state before the match state of
+    /// the first reference position.
+    pub begin_emission_insert: EmissionParams<T, S>,
+
+    /// The layers corresponding to the pHMM's reference positions.
+    ///
+    /// Internally, each element stores:
+    ///
+    /// - The transition probabilities into the insert state within the current
+    ///   layer
+    /// - The transition probabilities from the current layer's states into the
+    ///   next layer's match and delete states
+    /// - The emission parameters for the match and insert states
+    ///
+    /// The last element contains transition parameters into the End state. The
+    /// transitions entering [`Delete`] are not used in this layer.
+    ///
+    /// Note that this is different from
+    /// [SAM](https://tr.soe.ucsc.edu/sites/default/files/technical-reports/UCSC-CRL-96-22.pdf),
+    /// which instead stores the transition probabilities from the previous
+    /// layer to the current layer.
+    ///
+    /// [`Delete`]: PhmmState::Delete
+    pub layers: NonEmptyVec<LayerParams<T, S>>,
+}
 
 impl<T, const S: usize> CorePhmm<T, S> {
-    /// Create a new [`CorePhmm`] from a `Vec` of the parameters.
+    /// Creates a new [`CorePhmm`] from the transitions out of the Begin state,
+    /// the insert emissions in the Begin layer, and `Vec` of all subsequent
+    /// layer parameters.
     ///
     /// ## Errors
     ///
-    /// At least two layers are required, otherwise [`TooFewLayers`] is
-    /// returned.
+    /// At least one layers is required, otherwise [`TooFewLayers`] is returned.
     ///
     /// [`TooFewLayers`]:
     ///     crate::alignment::phmm::InvalidModelError::TooFewLayers
     #[inline]
-    pub fn new(layers: Vec<LayerParams<T, S>>) -> Result<Self, InvalidModelError> {
-        match VecAtLeast2::try_from(layers) {
-            Ok(layers) => Ok(CorePhmm(layers)),
-            Err(_) => Err(InvalidModelError::TooFewLayers(2)),
+    pub fn new(
+        begin_transition: TransitionParams<T>, begin_emission_insert: EmissionParams<T, S>, layers: Vec<LayerParams<T, S>>,
+    ) -> Result<Self, InvalidModelError> {
+        match NonEmptyVec::try_from(layers) {
+            Ok(layers) => Ok(CorePhmm {
+                begin_transition,
+                begin_emission_insert,
+                layers,
+            }),
+            Err(_) => Err(InvalidModelError::TooFewLayers(1)),
         }
     }
 
-    /// Creates a new [`CorePhmm`] from a `Vec` of the parameters, without
-    /// checking that the number of layers is valid.
-    ///
-    /// ## Validity
-    ///
-    /// The length of `layers` must be at least 2, corresponding to a reference
-    /// length of at least 1.
+    /// Similar to [`CorePhmm::new`] but without checking for a valid number of
+    /// layers.
     ///
     /// ## Panic
     ///
-    /// Panics if `layers` has a length less than 2.
+    /// Panics if `layers` has a length less than 1.
     #[inline]
     #[must_use]
-    pub(crate) fn new_unchecked(layers: Vec<LayerParams<T, S>>) -> Self {
-        CorePhmm(VecAtLeast2::try_from(layers).unwrap())
+    pub(crate) fn new_unchecked(
+        begin_transition: TransitionParams<T>, begin_emission_insert: EmissionParams<T, S>, layers: Vec<LayerParams<T, S>>,
+    ) -> Self {
+        CorePhmm {
+            begin_transition,
+            begin_emission_insert,
+            layers: NonEmptyVec::try_from(layers).unwrap(),
+        }
     }
 }
 
-impl<T, const S: usize> GetLayer<T, S> for CorePhmm<T, S> {
-    #[inline]
-    fn layers(&self) -> &VecAtLeast2<LayerParams<T, S>> {
-        &self.0
+impl<T, const S: usize> GetParams<T, S> for CorePhmm<T, S> {
+    fn get_match_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        let idx = phmm_idx.to_seq_index(self)?.0;
+        Some(&self.layers.get(idx)?.emission_match)
     }
-}
 
-impl<T, const S: usize> GetLayerMut<T, S> for CorePhmm<T, S> {
-    #[inline]
-    fn layers_mut(&mut self) -> &mut VecAtLeast2<LayerParams<T, S>> {
-        &mut self.0
+    fn get_insert_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        if let Some(idx) = phmm_idx.to_seq_index(self) {
+            Some(&self.layers.get(idx.0)?.emission_insert)
+        } else {
+            Some(&self.begin_emission_insert)
+        }
+    }
+
+    fn get_transition_params(&self, phmm_idx: impl AlnIndex) -> Option<&TransitionParams<T>> {
+        if let Some(idx) = phmm_idx.to_seq_index(self) {
+            Some(&self.layers.get(idx.0)?.transition)
+        } else {
+            Some(&self.begin_transition)
+        }
     }
 }

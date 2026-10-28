@@ -7,7 +7,7 @@ use crate::{
     alignment::phmm::{
         DomainPhmm, GlobalPhmm, LocalPhmm, SemiLocalPhmm,
         components::CorePhmm,
-        indexing::{GetCore, GetLayer},
+        indexing::GetCore,
         modules::{PrecomputedDomainModule, PrecomputedLocalModule, SemiLocalModule},
     },
     private::Sealed,
@@ -41,9 +41,7 @@ impl<P: AlnIndexable> AlnIndexable for &mut P {
 impl<T, const S: usize> AlnIndexable for CorePhmm<T, S> {
     #[inline]
     fn seq_len(&self) -> usize {
-        // The END state does not have an index in the CorePhmm, so we subtract
-        // one just for the BEGIN state
-        self.layers().len() - 1
+        self.layers.len()
     }
 }
 

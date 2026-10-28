@@ -3,9 +3,8 @@
 use crate::{
     alignment::phmm::{
         PhmmNumber,
-        at_least_two::VecAtLeast2,
-        components::{CorePhmm, EmissionParams, LayerParams},
-        indexing::{AlnIndexable, GetCore, GetLayer, GetLayerMut, GetMapping, GetModule},
+        components::{CorePhmm, EmissionParams, TransitionParams},
+        indexing::{AlnIndex, AlnIndexable, GetCore, GetMapping, GetModule, GetParams},
         modules::{DomainModule, LocalModule, SemiLocalModule},
     },
     data::{err::impl_err_conv, mappings::ByteIndexMap},
@@ -17,6 +16,7 @@ use std::{
 
 pub mod at_least_two;
 pub mod components;
+pub mod non_empty_vec;
 
 #[cfg(feature = "fuzzing")]
 mod float_compare;
@@ -347,38 +347,10 @@ impl<T, const S: usize> GetCore<T, S> for GlobalPhmm<'_, T, S> {
     }
 }
 
-impl<T, const S: usize> GetLayer<T, S> for GlobalPhmm<'_, T, S> {
-    #[inline]
-    fn layers(&self) -> &VecAtLeast2<LayerParams<T, S>> {
-        self.core().layers()
-    }
-}
-
-impl<T, const S: usize> GetLayerMut<T, S> for GlobalPhmm<'_, T, S> {
-    #[inline]
-    fn layers_mut(&mut self) -> &mut VecAtLeast2<LayerParams<T, S>> {
-        self.core.layers_mut()
-    }
-}
-
 impl<T, const S: usize> GetCore<T, S> for DomainPhmm<'_, T, S> {
     #[inline]
     fn core(&self) -> &CorePhmm<T, S> {
         &self.core
-    }
-}
-
-impl<T, const S: usize> GetLayer<T, S> for DomainPhmm<'_, T, S> {
-    #[inline]
-    fn layers(&self) -> &VecAtLeast2<LayerParams<T, S>> {
-        self.core().layers()
-    }
-}
-
-impl<T, const S: usize> GetLayerMut<T, S> for DomainPhmm<'_, T, S> {
-    #[inline]
-    fn layers_mut(&mut self) -> &mut VecAtLeast2<LayerParams<T, S>> {
-        self.core.layers_mut()
     }
 }
 
@@ -389,20 +361,6 @@ impl<T, const S: usize> GetCore<T, S> for SemiLocalPhmm<'_, T, S> {
     }
 }
 
-impl<T, const S: usize> GetLayer<T, S> for SemiLocalPhmm<'_, T, S> {
-    #[inline]
-    fn layers(&self) -> &VecAtLeast2<LayerParams<T, S>> {
-        self.core().layers()
-    }
-}
-
-impl<T, const S: usize> GetLayerMut<T, S> for SemiLocalPhmm<'_, T, S> {
-    #[inline]
-    fn layers_mut(&mut self) -> &mut VecAtLeast2<LayerParams<T, S>> {
-        self.core.layers_mut()
-    }
-}
-
 impl<T, const S: usize> GetCore<T, S> for LocalPhmm<'_, T, S> {
     #[inline]
     fn core(&self) -> &CorePhmm<T, S> {
@@ -410,17 +368,59 @@ impl<T, const S: usize> GetCore<T, S> for LocalPhmm<'_, T, S> {
     }
 }
 
-impl<T, const S: usize> GetLayer<T, S> for LocalPhmm<'_, T, S> {
-    #[inline]
-    fn layers(&self) -> &VecAtLeast2<LayerParams<T, S>> {
-        self.core().layers()
+impl<T, const S: usize> GetParams<T, S> for GlobalPhmm<'_, T, S> {
+    fn get_match_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        self.core.get_match_emission(phmm_idx)
+    }
+
+    fn get_insert_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        self.core.get_insert_emission(phmm_idx)
+    }
+
+    fn get_transition_params(&self, phmm_idx: impl AlnIndex) -> Option<&TransitionParams<T>> {
+        self.core.get_transition_params(phmm_idx)
     }
 }
 
-impl<T, const S: usize> GetLayerMut<T, S> for LocalPhmm<'_, T, S> {
-    #[inline]
-    fn layers_mut(&mut self) -> &mut VecAtLeast2<LayerParams<T, S>> {
-        self.core.layers_mut()
+impl<T, const S: usize> GetParams<T, S> for DomainPhmm<'_, T, S> {
+    fn get_match_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        self.core.get_match_emission(phmm_idx)
+    }
+
+    fn get_insert_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        self.core.get_insert_emission(phmm_idx)
+    }
+
+    fn get_transition_params(&self, phmm_idx: impl AlnIndex) -> Option<&TransitionParams<T>> {
+        self.core.get_transition_params(phmm_idx)
+    }
+}
+
+impl<T, const S: usize> GetParams<T, S> for SemiLocalPhmm<'_, T, S> {
+    fn get_match_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        self.core.get_match_emission(phmm_idx)
+    }
+
+    fn get_insert_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        self.core.get_insert_emission(phmm_idx)
+    }
+
+    fn get_transition_params(&self, phmm_idx: impl AlnIndex) -> Option<&TransitionParams<T>> {
+        self.core.get_transition_params(phmm_idx)
+    }
+}
+
+impl<T, const S: usize> GetParams<T, S> for LocalPhmm<'_, T, S> {
+    fn get_match_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        self.core.get_match_emission(phmm_idx)
+    }
+
+    fn get_insert_emission(&self, phmm_idx: impl AlnIndex) -> Option<&EmissionParams<T, S>> {
+        self.core.get_insert_emission(phmm_idx)
+    }
+
+    fn get_transition_params(&self, phmm_idx: impl AlnIndex) -> Option<&TransitionParams<T>> {
+        self.core.get_transition_params(phmm_idx)
     }
 }
 

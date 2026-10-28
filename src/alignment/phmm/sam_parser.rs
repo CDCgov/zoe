@@ -6,7 +6,7 @@ use crate::{
     alignment::phmm::{
         GlobalPhmm, PhmmNumber,
         components::{CorePhmm, EmissionParams, LayerParams, TransitionParams},
-        indexing::{AlnIndexable, GetLayer, GetMapping},
+        indexing::{AlnIndexable, GetMapping},
         state::PhmmState::{self, *},
     },
     data::mappings::{AA_UNAMBIG_PROFILE_MAP, ByteIndexMap, DNA_UNAMBIG_PROFILE_MAP},
@@ -262,40 +262,45 @@ trait SamHmmConfig<const S: usize, const L: usize> {
         let mapping = Self::parse_alphabet_line(&mut lines)?;
 
         // Read all model layers
-        let mut layers = LayerIter::new(&mut lines)?.collect::<Result<Vec<_>, _>>()?;
+        let mut layers = LayerIter::new(&mut lines)?;
 
-        let [first_layer, .., last_layer] = layers.as_mut_slice() else {
+        let Some(LayerParams {
+            transition: mut begin_transition,
+            emission_insert: begin_emission_insert,
+            ..
+        }) = layers.next().transpose()?
+        else {
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 "At least three layers must be specified in the SAM model file",
             ));
         };
 
-        // The first layer represents transitions from Begin layer to either the
-        // insert state in that layer, or the other states in the FirstMatch
-        // layer. There is no Delete state in Begin layer, so do not allow this
-        // as a starting state.
-        first_layer.transition[(Delete, Delete)] = T::INFINITY;
-        first_layer.transition[(Delete, Match)] = T::INFINITY;
-        first_layer.transition[(Delete, Insert)] = T::INFINITY;
+        // There is no Delete state in Begin layer, so do not allow transitions
+        // out of this
+        begin_transition[(Delete, Delete)] = T::INFINITY;
+        begin_transition[(Delete, Match)] = T::INFINITY;
+        begin_transition[(Delete, Insert)] = T::INFINITY;
 
-        // The last layer represents transitions from LastMatch layer to either
-        // the insert state in that layer, or the other states in the End layer.
-        // There is no Delete state in End layer, so do not allow this as an
-        // ending state.
+        let mut layers = layers.collect::<Result<Vec<_>, _>>()?;
+
+        let [.., last_layer] = layers.as_mut_slice() else {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "At least three layers must be specified in the SAM model file",
+            ));
+        };
+
+        // There is no Delete state in the End layer, so do not allow
+        // transitions into this
         last_layer.transition[(Delete, Delete)] = T::INFINITY;
         last_layer.transition[(Insert, Delete)] = T::INFINITY;
         last_layer.transition[(Match, Delete)] = T::INFINITY;
 
-        // Each LayerParams holds the emission probabilities for the next layer.
-        // There is no match state in the End layer (after the LastMatch layer),
-        // so do not allow emissions here.
-        last_layer.emission_match = EmissionParams::default();
-
         // Validity: We already verified `layers` has at least two entries
         Ok(GlobalPhmm {
             mapping,
-            core: CorePhmm::new_unchecked(layers),
+            core: CorePhmm::new_unchecked(begin_transition, begin_emission_insert, layers),
         })
     }
 
@@ -325,23 +330,29 @@ trait SamHmmConfig<const S: usize, const L: usize> {
         writeln!(writer, "MODEL")?;
         writeln!(writer, "alphabet {alphabet}")?;
 
-        let (first_layer, rest) = model.layers().split_first();
-
-        let mut current_layer = LayerParams::<T, S>::default();
+        let mut current_layer = LayerParams::default();
+        current_layer.transition[(Match, Insert)] = model.core.begin_transition[(Match, Insert)];
+        current_layer.transition[(Insert, Insert)] = model.core.begin_transition[(Insert, Insert)];
+        current_layer.emission_insert = model.core.begin_emission_insert.clone();
 
         write!(writer, "0 ")?;
-        // Copy all parameters entering Insert state, via a concise/efficient
-        // method
-        current_layer.transition.0[Insert as usize] = first_layer.transition.0[Insert as usize];
-        current_layer.emission_insert = first_layer.emission_insert.clone();
         print_params(&mut writer, Self::ungroup_params(&current_layer), precision)?;
-        current_layer = first_layer.clone();
 
-        for (i, layer) in (1..).zip(rest.iter()) {
-            write!(writer, "{i} ")?;
-            current_layer.transition.0[Insert as usize] = layer.transition.0[Insert as usize];
+        current_layer.transition[(Match, Match)] = model.core.begin_transition[(Match, Match)];
+        current_layer.transition[(Match, Delete)] = model.core.begin_transition[(Match, Delete)];
+        current_layer.transition[(Insert, Match)] = model.core.begin_transition[(Insert, Match)];
+        current_layer.transition[(Insert, Delete)] = model.core.begin_transition[(Insert, Delete)];
+
+        for (i, layer) in (1..).zip(&model.core.layers) {
+            current_layer.transition[(Match, Insert)] = layer.transition[(Match, Insert)];
+            current_layer.transition[(Delete, Insert)] = layer.transition[(Delete, Insert)];
+            current_layer.transition[(Insert, Insert)] = layer.transition[(Insert, Insert)];
             current_layer.emission_insert = layer.emission_insert.clone();
+            current_layer.emission_match = layer.emission_match.clone();
+
+            write!(writer, "{i} ")?;
             print_params(&mut writer, Self::ungroup_params(&current_layer), precision)?;
+
             current_layer = layer.clone();
         }
 
@@ -349,8 +360,11 @@ trait SamHmmConfig<const S: usize, const L: usize> {
 
         // Clear the parameters that were taken from layer in the above loop, so
         // that they are 0 (and do not appear duplicated in the file output)
-        current_layer.transition.0[Insert as usize] = [T::INFINITY; 3];
+        current_layer.transition[(Match, Insert)] = T::INFINITY;
+        current_layer.transition[(Delete, Insert)] = T::INFINITY;
+        current_layer.transition[(Insert, Insert)] = T::INFINITY;
         current_layer.emission_insert = EmissionParams::default();
+        current_layer.emission_match = EmissionParams::default();
 
         print_params(&mut writer, Self::ungroup_params(&current_layer), precision)?;
         writeln!(writer)?;
@@ -674,8 +688,8 @@ fn parse_param<T: PhmmNumber>(prob: &str) -> std::io::Result<T> {
 struct LayerIter<'a, R: Read, T, const S: usize, const L: usize> {
     /// The underlying raw layers of the SAM pHMM file
     raw_layers: RawLayerIter<'a, R, T, S, L>,
-    /// The last layer that was parsed, but not yet yielded
-    last_layer: LayerParams<T, S>,
+    /// The previous layer that was parsed, but not yet yielded
+    prev_layer: LayerParams<T, S>,
 }
 
 impl<'a, R: Read, T: PhmmNumber, const S: usize, const L: usize> LayerIter<'a, R, T, S, L>
@@ -691,10 +705,10 @@ where
     /// - At least one model layer must be present
     fn new(lines: &'a mut LineIterator<R>) -> std::io::Result<Self> {
         let mut raw_layers = RawLayerIter::new(lines);
-        let last_layer = raw_layers
+        let prev_layer = raw_layers
             .next()
             .ok_or(std::io::Error::new(ErrorKind::InvalidData, "No model layers found!"))??;
-        Ok(Self { raw_layers, last_layer })
+        Ok(Self { raw_layers, prev_layer })
     }
 }
 
@@ -705,14 +719,13 @@ where
     type Item = std::io::Result<LayerParams<T, S>>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let mut next_layer = unwrap_or_return_some_err!(self.raw_layers.next()?);
+        let next_layer = unwrap_or_return_some_err!(self.raw_layers.next()?);
 
         for param in PARAMS_TO_COPY_PARSING {
-            self.last_layer.transition[param] = next_layer.transition[param];
+            self.prev_layer.transition[param] = next_layer.transition[param];
         }
-        self.last_layer.emission_match = std::mem::take(&mut next_layer.emission_match);
 
-        Some(Ok(std::mem::replace(&mut self.last_layer, next_layer)))
+        Some(Ok(std::mem::replace(&mut self.prev_layer, next_layer)))
     }
 }
 
@@ -853,7 +866,7 @@ impl<R: Read> Iterator for LineIterator<R> {
 fn print_params<T: PhmmNumber, const N: usize>(
     writer: &mut impl Write, params: [T; N], precision: usize,
 ) -> std::io::Result<()> {
-    let mut params = params.into_iter().map(super::PhmmNumber::to_prob::<f32>);
+    let mut params = params.into_iter().map(PhmmNumber::to_prob::<f32>);
     let Some(param) = params.next() else { return Ok(()) };
     write!(writer, "{param:.precision$}")?;
     for param in params {

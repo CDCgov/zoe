@@ -2,7 +2,6 @@ use crate::alignment::phmm::{
     DomainPhmm, GlobalPhmm, LocalPhmm, PhmmNumber, SemiLocalPhmm,
     at_least_two::VecAtLeast2,
     components::{CorePhmm, EmissionParams, LayerParams, TransitionParams},
-    indexing::GetLayerMut,
     modules::{DomainModule, LocalModule, SemiLocalModule},
     relative_sum_probs, relative_sum_probs_slice,
     state::{PhmmState, PhmmStateArr, PhmmStateOrModule, PhmmStateOrModuleArr},
@@ -174,7 +173,10 @@ impl<T: PhmmNumber, const S: usize> CorePhmm<T, S> {
     /// If all probabilities in any set are 0, then normalization does not occur
     /// for that set.
     fn normalize_no_exit(&mut self) {
-        for layer in self.layers_mut() {
+        self.begin_transition.normalize();
+        self.begin_emission_insert.normalize();
+
+        for layer in &mut self.layers {
             layer.normalize_no_exit();
         }
     }
@@ -187,14 +189,20 @@ impl<T: PhmmNumber, const S: usize> CorePhmm<T, S> {
     /// If all probabilities in any set are 0, then normalization does not occur
     /// for that set.
     fn normalize_with_exit(&mut self, exit_params: &mut VecAtLeast2<T>) {
-        for (layer, exit_param) in self.layers_mut().iter_mut().zip(exit_params.iter_mut()) {
+        let (begin_exit, exit_params) = exit_params.split_first_mut();
+        self.begin_transition.normalize_with_exit(begin_exit);
+        self.begin_emission_insert.normalize();
+
+        for (layer, exit_param) in self.layers.iter_mut().zip(exit_params.iter_mut()) {
             layer.normalize_with_exit(exit_param);
         }
 
         // Set exit parameter from End state to probability 1 if it is not set
         // to probability 0
-        if exit_params.last_mut().is_possible() {
-            *exit_params.last_mut() = T::ZERO;
+        if let Some(exit_end) = exit_params.last_mut()
+            && exit_end.is_possible()
+        {
+            *exit_end = T::ZERO;
         }
     }
 }

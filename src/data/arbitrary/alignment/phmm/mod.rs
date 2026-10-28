@@ -8,6 +8,7 @@ use crate::{
         components::EmissionParams,
         indexing::PhmmLen,
         modules::{DomainModule, LocalModule, SemiLocalModule},
+        non_empty_vec::NonEmptyVec,
     },
     data::{
         arbitrary::{
@@ -21,6 +22,124 @@ use crate::{
 use arbitrary::{Arbitrary, Result, Unstructured};
 
 pub mod components;
+
+impl<'a, T> Arbitrary<'a> for NonEmptyVec<T>
+where
+    T: Arbitrary<'a>,
+{
+    fn arbitrary(u: &mut Unstructured<'a>) -> Result<Self> {
+        let specs = VecSpecs {
+            element_specs: NoConstraintSpecs::default(),
+            min_len: 1,
+            ..Default::default()
+        };
+
+        let vec = specs.make_arbitrary(u)?;
+        Ok(vec.try_into().unwrap())
+    }
+}
+
+/// Specifications for generating an arbitrary [`NonEmptyVec`].
+#[derive(Clone, Eq, PartialEq, Hash, Debug)]
+pub struct NonEmptyVecSpecs<S> {
+    /// The specifications for generating each element of the [`NonEmptyVec`].
+    pub element_specs: S,
+
+    /// The minimum length of the [`NonEmptyVec`].
+    ///
+    /// This must be less than or equal to `max_len`, and will be clamped to be
+    /// at least 1 during usage.
+    pub min_len: usize,
+
+    /// The exact length of the [`NonEmptyVec`] to generate.
+    ///
+    /// If set, this ignores the `min_len` and `max_len` fields. This must be at
+    /// least 1.
+    pub len: Option<usize>,
+
+    /// The maximum length of the [`NonEmptyVec`].
+    ///
+    /// This must be greater than or equal to `min_len`. This must be at least
+    /// 1.
+    pub max_len: usize,
+}
+
+impl<S> Default for NonEmptyVecSpecs<S>
+where
+    S: Default,
+{
+    fn default() -> Self {
+        Self {
+            element_specs: S::default(),
+            min_len:       1,
+            len:           None,
+            max_len:       usize::MAX,
+        }
+    }
+}
+
+impl<'a, S> ArbitrarySpecs<'a> for NonEmptyVecSpecs<S>
+where
+    S: ArbitrarySpecs<'a>,
+{
+    type Output = NonEmptyVec<S::Output>;
+
+    /// Generates an arbitrary [`NonEmptyVec`] conforming to the given
+    /// specifications.
+    ///
+    /// ## Errors
+    ///
+    /// Any errors from the underlying [`arbitrary`] calls are propagated.
+    ///
+    /// ## Panics
+    ///
+    /// `min_len` must be less than or equal to `max_len`, and `len` and
+    /// `max_len` cannot be less than 1.
+    ///
+    /// [`arbitrary`]: arbitrary::Arbitrary::arbitrary
+    #[inline]
+    fn make_arbitrary(&self, u: &mut Unstructured<'a>) -> Result<Self::Output> {
+        assert!(
+            self.max_len >= 1,
+            "The max_len field must be at least 1 for NonEmptyVecSpecs (found {})",
+            self.max_len
+        );
+
+        let min_len = self.min_len.max(1);
+
+        let Some(len_range) = self.max_len.checked_sub(min_len) else {
+            panic!(
+                "The min_len field must be less than or equal to the max_len field for NonEmptyVecSpecs (found min_len={min_len} and max_len={max_len}",
+                max_len = self.max_len
+            );
+        };
+
+        let vec = if let Some(len) = self.len {
+            assert!(
+                len >= 1,
+                "The len field must be at least 1 for NonEmptyVecSpecs (found {len})"
+            );
+
+            std::iter::repeat_with(|| self.element_specs.make_arbitrary(u))
+                .take(len)
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            let start = std::iter::repeat_with(|| self.element_specs.make_arbitrary(u)).take(min_len);
+
+            let mut out = start.collect::<Result<Vec<_>>>()?;
+
+            let remaining = self.element_specs.make_arbitrary_iter(u).take(len_range);
+
+            remaining.process_results(|iter| {
+                out.extend(iter);
+            })?;
+
+            out
+        };
+
+        Ok(vec.try_into().unwrap())
+    }
+}
 
 impl<'a, T> Arbitrary<'a> for VecAtLeast2<T>
 where

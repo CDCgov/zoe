@@ -7,7 +7,7 @@ use crate::{
             DomainPhmm, GlobalPhmm, LocalPhmm, PhmmNumber, SemiLocalPhmm,
             components::{EmissionParams, TransitionParams},
             indexing::{
-                AlnIndex, AlnIndexable, Begin, DpIndex, End, FirstResidue, GetLayer, GetMapping, GetModule, SeqIndex,
+                AlnIndex, AlnIndexable, Begin, DpIndex, End, FirstResidue, GetCore, GetMapping, GetModule, SeqIndex,
             },
             modules::{DomainModule, SemiLocalModule, SemiLocalParams},
             state::{PhmmState, PhmmStateOrModule},
@@ -349,7 +349,7 @@ where
     /// [`no_match_after_enter`]: CoreContextWithExitToErr::no_match_after_enter
     fn enter_core<P, const S: usize>(&mut self, module: &SemiLocalModule<T>, phmm: &P) -> Result<DpIndex, C::Error>
     where
-        P: GetModule<End: SemiLocalParams<T>> + AlnIndexable + GetLayer<T, S>, {
+        P: GetModule<End: SemiLocalParams<T>> + AlnIndexable + GetCore<T, S>, {
         let next_op = self.inner.op_iter.peek_op();
 
         let next_op = match next_op {
@@ -391,7 +391,7 @@ where
 
         match state {
             PhmmState::Match => {
-                let begin_to_first_match_param = phmm.layer(Begin).transition[(PhmmState::Match, PhmmState::Match)];
+                let begin_to_first_match_param = phmm.core().begin_transition[(PhmmState::Match, PhmmState::Match)];
 
                 let skip_begin_score = self.inner.score + module.score(FirstResidue);
                 let through_begin_score = self.inner.score + module.score(Begin) + begin_to_first_match_param;

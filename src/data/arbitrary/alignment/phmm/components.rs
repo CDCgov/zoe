@@ -1,12 +1,11 @@
 use crate::{
     alignment::phmm::{
         PhmmNumber,
-        at_least_two::VecAtLeast2,
         components::{CorePhmm, EmissionParams, LayerParams, TransitionParams},
-        indexing::{Begin, GetLayerMut, LastResidue},
+        non_empty_vec::NonEmptyVec,
         state::PhmmState,
     },
-    data::arbitrary::{ArbitrarySpecs, ArraySpecs, VecAtLeast2Specs},
+    data::arbitrary::{ArbitrarySpecs, ArraySpecs, NonEmptyVecSpecs},
 };
 use arbitrary::{Arbitrary, Result, Unstructured};
 
@@ -50,7 +49,11 @@ where
 {
     #[inline]
     fn arbitrary(u: &mut Unstructured<'a>) -> Result<Self> {
-        VecAtLeast2::arbitrary(u).map(CorePhmm)
+        Ok(CorePhmm {
+            begin_transition:      TransitionParams::arbitrary(u)?,
+            begin_emission_insert: EmissionParams::arbitrary(u)?,
+            layers:                NonEmptyVec::arbitrary(u)?,
+        })
     }
 }
 
@@ -75,30 +78,42 @@ where
     fn make_arbitrary(&self, u: &mut Unstructured<'a>) -> Result<Self::Output> {
         use PhmmState::*;
 
-        let specs = VecAtLeast2Specs {
+        let begin_transition_specs = TransitionParamsSpecs {
+            param_specs: self.param_specs,
+        };
+        let mut begin_transition = begin_transition_specs.make_arbitrary(u)?;
+
+        let begin_emission_insert_specs = EmissionParamsSpecs {
+            param_specs: self.param_specs,
+        };
+        let begin_emission_insert = begin_emission_insert_specs.make_arbitrary(u)?;
+
+        let layer_specs = NonEmptyVecSpecs {
             element_specs: LayerParamsSpecs {
                 param_specs: self.param_specs,
             },
-            min_len:       2,
+            min_len:       1,
             len:           None,
             max_len:       usize::MAX,
         };
-
-        let mut core = CorePhmm(specs.make_arbitrary(u)?);
+        let mut layers = layer_specs.make_arbitrary(u)?;
 
         if self.disallow_invalid {
-            let first_layer = core.layer_mut(Begin);
-            first_layer.transition[(Delete, Delete)] = K::Output::INFINITY;
-            first_layer.transition[(Delete, Match)] = K::Output::INFINITY;
-            first_layer.transition[(Delete, Insert)] = K::Output::INFINITY;
+            begin_transition[(Delete, Delete)] = K::Output::INFINITY;
+            begin_transition[(Delete, Match)] = K::Output::INFINITY;
+            begin_transition[(Delete, Insert)] = K::Output::INFINITY;
 
-            let last_layer = core.layer_mut(LastResidue);
+            let last_layer = layers.last_mut();
             last_layer.transition[(Delete, Delete)] = K::Output::INFINITY;
             last_layer.transition[(Insert, Delete)] = K::Output::INFINITY;
             last_layer.transition[(Match, Delete)] = K::Output::INFINITY;
-
-            last_layer.emission_match = EmissionParams::default();
         }
+
+        let core = CorePhmm {
+            begin_transition,
+            begin_emission_insert,
+            layers,
+        };
 
         Ok(core)
     }

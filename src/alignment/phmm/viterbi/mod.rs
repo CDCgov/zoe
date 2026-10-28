@@ -3,7 +3,7 @@
 use crate::{
     alignment::phmm::{
         InvalidModelError, PhmmNumber,
-        components::LayerParams,
+        components::{EmissionParams, TransitionParams},
         indexing::SeqIndex,
         state::{PhmmState, PhmmStateOrModule, best_state},
     },
@@ -70,16 +70,17 @@ impl From<InvalidModelError> for ViterbiError {
 #[inline]
 #[must_use]
 fn update_insert<T: PhmmNumber, const S: usize>(
-    layer: &LayerParams<T, S>, x_idx: usize, mut match_val: T, mut delete_val: T, mut insert_val: T,
+    source_transition: &TransitionParams<T>, source_insert: &EmissionParams<T, S>, x_idx: usize, mut match_val: T,
+    mut delete_val: T, mut insert_val: T,
 ) -> (PhmmState, T) {
     use crate::alignment::phmm::state::PhmmState::*;
 
-    match_val += layer.transition[(Match, Insert)];
-    delete_val += layer.transition[(Delete, Insert)];
-    insert_val += layer.transition[(Insert, Insert)];
+    match_val += source_transition[(Match, Insert)];
+    delete_val += source_transition[(Delete, Insert)];
+    insert_val += source_transition[(Insert, Insert)];
 
     let (state, best) = best_state(match_val, delete_val, insert_val);
-    (state, best + layer.emission_insert[x_idx])
+    (state, best + source_insert[x_idx])
 }
 
 /// Given the current `vals` for delete/match/insert and the next `layer`,
@@ -87,14 +88,14 @@ fn update_insert<T: PhmmNumber, const S: usize>(
 /// it was reached.
 #[inline]
 #[must_use]
-fn update_delete<T: PhmmNumber, const S: usize>(
-    layer: &LayerParams<T, S>, mut match_val: T, mut delete_val: T, mut insert_val: T,
+fn update_delete<T: PhmmNumber>(
+    source_transition: &TransitionParams<T>, mut match_val: T, mut delete_val: T, mut insert_val: T,
 ) -> (PhmmState, T) {
     use crate::alignment::phmm::state::PhmmState::*;
 
-    match_val += layer.transition[(Match, Delete)];
-    delete_val += layer.transition[(Delete, Delete)];
-    insert_val += layer.transition[(Insert, Delete)];
+    match_val += source_transition[(Match, Delete)];
+    delete_val += source_transition[(Delete, Delete)];
+    insert_val += source_transition[(Insert, Delete)];
 
     best_state(match_val, delete_val, insert_val)
 }

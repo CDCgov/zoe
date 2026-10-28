@@ -2,7 +2,7 @@
 
 use crate::alignment::phmm::{
     PhmmNumber,
-    components::LayerParams,
+    components::{EmissionParams, TransitionParams},
     state::PhmmState::{Delete, Insert, Match},
     sum_probs,
 };
@@ -14,23 +14,24 @@ mod global;
 #[inline]
 #[must_use]
 fn update_insert<T: PhmmNumber, const S: usize>(
-    layer: &LayerParams<T, S>, x_idx: usize, match_val: T, delete_val: T, insert_val: T,
+    source_transition: &TransitionParams<T>, source_insert: &EmissionParams<T, S>, x_idx: usize, match_val: T,
+    delete_val: T, insert_val: T,
 ) -> T {
     sum_probs([
-        match_val + layer.transition[(Match, Insert)],
-        delete_val + layer.transition[(Delete, Insert)],
-        insert_val + layer.transition[(Insert, Insert)],
-    ]) + layer.emission_insert[x_idx]
+        match_val + source_transition[(Match, Insert)],
+        delete_val + source_transition[(Delete, Insert)],
+        insert_val + source_transition[(Insert, Insert)],
+    ]) + source_insert[x_idx]
 }
 
 /// Given the current `vals` for delete/match/insert and the next `layer`,
 /// calculate the parameter for the next delete state.
 #[inline]
 #[must_use]
-fn update_delete<T: PhmmNumber, const S: usize>(layer: &LayerParams<T, S>, match_val: T, delete_val: T, insert_val: T) -> T {
+fn update_delete<T: PhmmNumber>(source_transition: &TransitionParams<T>, match_val: T, delete_val: T, insert_val: T) -> T {
     sum_probs([
-        match_val + layer.transition[(Match, Delete)],
-        delete_val + layer.transition[(Delete, Delete)],
-        insert_val + layer.transition[(Insert, Delete)],
+        match_val + source_transition[(Match, Delete)],
+        delete_val + source_transition[(Delete, Delete)],
+        insert_val + source_transition[(Insert, Delete)],
     ])
 }

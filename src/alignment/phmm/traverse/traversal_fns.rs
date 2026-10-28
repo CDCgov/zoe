@@ -2,8 +2,8 @@
 
 use crate::alignment::phmm::{
     DomainPhmm, GlobalPhmm, LocalPhmm, PhmmNumber, SemiLocalPhmm,
-    components::LayerParams,
-    indexing::{AlnIndex, AlnIndexable, Begin, DpIndex, End, GetLayer, GetMapping, GetModule, SeqIndex},
+    components::{EmissionParams, LayerParams},
+    indexing::{AlnIndex, AlnIndexable, Begin, DpIndex, End, GetCore, GetMapping, GetModule, SeqIndex},
     modules::{DomainParams, SemiLocalParams},
     state::PhmmState,
     traverse::{
@@ -11,7 +11,7 @@ use crate::alignment::phmm::{
         VisitCoreOrExit, VisitDomainModule,
     },
 };
-use std::ops::{ControlFlow, Range, RangeInclusive};
+use std::ops::{Range, RangeInclusive};
 
 /// Traverses the core pHMM using a given visitor, for use with [`GlobalPhmm`]
 /// or [`DomainPhmm`] (no early exit is permitted).
@@ -29,34 +29,38 @@ fn traverse_core_phmm<'a, V, P, T, const S: usize>(
     phmm: &P, mut num_emitted: usize, visitor: &mut V,
 ) -> Result<usize, P::Error>
 where
-    P: GetMapping<'a, S> + GetLayer<T, S> + VisitCore<V, T, S>, {
-    let (mut layer, mut remaining_layers) = phmm.layers().split_first();
+    P: GetMapping<'a, S> + GetCore<T, S> + VisitCore<V, T, S>,
+    T: PhmmNumber, {
+    let layer = LayerParams {
+        transition:      phmm.core().begin_transition.clone(),
+        emission_match:  EmissionParams::default(),
+        emission_insert: phmm.core().begin_emission_insert.clone(),
+    };
+    let mut layer = &layer;
+
+    let mut layers = phmm.core().layers.as_slice();
     let mut layer_idx = Begin.to_dp_index();
     let mut state = PhmmState::Match;
 
-    while let Some((next_layer, rest)) = remaining_layers.split_first() {
-        let params = &layer.transition;
-        let next_state = phmm.choose_core_transition(visitor, layer_idx, state, params)?;
+    while let Some((next_layer, rest)) = layers.split_first() {
+        let next_state = phmm.choose_core_transition(visitor, layer_idx, state, &layer.transition)?;
 
         match next_state {
             PhmmState::Match => {
-                let emit_params = &layer.emission_match;
-                layer_idx += 1;
                 layer = next_layer;
-                remaining_layers = rest;
+                layers = rest;
+                layer_idx += 1;
 
-                phmm.choose_emission(visitor, layer_idx, next_state, emit_params, phmm.mapping())?;
+                phmm.choose_emission(visitor, layer_idx, next_state, &layer.emission_match, phmm.mapping())?;
                 num_emitted += 1;
             }
             PhmmState::Delete => {
-                layer_idx += 1;
                 layer = next_layer;
-                remaining_layers = rest;
+                layers = rest;
+                layer_idx += 1;
             }
             PhmmState::Insert => {
-                let emit_params = &layer.emission_insert;
-
-                phmm.choose_emission(visitor, layer_idx, next_state, emit_params, phmm.mapping())?;
+                phmm.choose_emission(visitor, layer_idx, next_state, &layer.emission_insert, phmm.mapping())?;
                 num_emitted += 1;
             }
         }
@@ -66,15 +70,13 @@ where
 
     // Handle the last match layer
     loop {
-        let params = &layer.transition;
-        let next_state = phmm.choose_end_or_insert(visitor, layer_idx, state, params)?;
+        let next_state = phmm.choose_end_or_insert(visitor, layer_idx, state, &layer.transition)?;
         match next_state {
             EndInsert::End => return Ok(num_emitted),
             EndInsert::Insert => {
-                let emit_params = &layer.emission_insert;
                 state = PhmmState::Insert;
 
-                phmm.choose_emission(visitor, layer_idx, state, emit_params, phmm.mapping())?;
+                phmm.choose_emission(visitor, layer_idx, state, &layer.emission_insert, phmm.mapping())?;
                 num_emitted += 1;
             }
         }
@@ -109,11 +111,12 @@ struct TraverseCorePhmmOrExitOutput<T> {
 /// [`choose_end_or_insert`]: VisitCoreOrExit::choose_end_or_insert
 /// [`choose_end_insert_or_exit`]: VisitCoreOrExit::choose_end_insert_or_exit
 /// [`exit_core_from_end`]: VisitCoreOrExit::exit_core_from_end
+#[allow(clippy::too_many_lines)]
 fn traverse_core_phmm_or_exit<'a, P, T, V, const S: usize>(
     phmm: &P, enter_layer: DpIndex, num_emitted_begin_module: usize, visitor: &mut V,
 ) -> Result<TraverseCorePhmmOrExitOutput<T>, P::Error>
 where
-    P: AlnIndexable + GetLayer<T, S> + GetMapping<'a, S> + GetModule<End: SemiLocalParams<T>> + VisitCoreOrExit<V, T, S>,
+    P: AlnIndexable + GetMapping<'a, S> + GetModule<End: SemiLocalParams<T>> + VisitCoreOrExit<V, T, S> + GetCore<T, S>,
     T: PhmmNumber + 'static, {
     let mut num_emitted = num_emitted_begin_module;
 
@@ -134,23 +137,25 @@ where
         });
     }
 
-    // Get the current layer (since we are not at End), any remaining
-    // layers, and optionally the previous layer if we are not at Begin.
-    let (prev_layer, mut layer, mut remaining_layers) = if let Some((before, layer_and_after)) =
-        phmm.split_layers_at(enter_layer)
-        && let Some((layer, remaining_layers)) = layer_and_after.split_first()
-    {
-        (before.last(), layer, remaining_layers)
-    } else {
-        panic!("The requested layer for entering the pHMM is out of bounds")
+    let begin_layer = LayerParams {
+        transition:      phmm.core().begin_transition.clone(),
+        emission_match:  EmissionParams::default(),
+        emission_insert: phmm.core().begin_emission_insert.clone(),
     };
 
-    // The emission parameters are stored in the previous layer. If there is
-    // no previous layer, then we are in Begin, which has no emission.
-    if let Some(emit_params) = prev_layer.map(|layer| &layer.emission_match) {
-        phmm.choose_emission(visitor, enter_layer, PhmmState::Match, emit_params, phmm.mapping())?;
-        num_emitted += 1;
-    }
+    let (mut layer, mut rest) = if let Some(enter_layer_seq) = enter_layer.to_seq_index() {
+        if let Some(layer_and_rest) = phmm.core().layers.get(enter_layer_seq.0..)
+            && let Some((layer, rest)) = layer_and_rest.split_first()
+        {
+            phmm.choose_emission(visitor, enter_layer, PhmmState::Match, &layer.emission_match, phmm.mapping())?;
+            num_emitted += 1;
+            (layer, rest)
+        } else {
+            panic!("The requested layer for entering the pHMM is out of bounds")
+        }
+    } else {
+        (&begin_layer, phmm.core().layers.as_slice())
+    };
 
     let mut layer_idx = enter_layer;
     let mut state = PhmmState::Match;
@@ -158,17 +163,42 @@ where
     let exit_param = loop {
         // If the first branch doesn't run, then the current layer is the last
         // match layer
-        if let Some((next_layer, rest)) = remaining_layers.split_first() {
-            let advance = match advance_middle(phmm, layer_idx, layer, &mut state, &mut num_emitted, visitor)? {
-                ControlFlow::Continue(advance) => advance,
-                ControlFlow::Break(exit_param) => break exit_param,
+        if let Some((next_layer, next_rest)) = rest.split_first() {
+            let params = &layer.transition;
+
+            let next_state = if state == PhmmState::Match {
+                let exit_param = phmm.end().semilocal_params().score_unchecked(layer_idx);
+                let next_state = phmm.choose_core_transition_or_exit(visitor, layer_idx, params, exit_param)?;
+
+                match PhmmState::get_from(next_state) {
+                    Some(next_state) => next_state,
+                    None => break exit_param,
+                }
+            } else {
+                phmm.choose_core_transition(visitor, layer_idx, state, params)?
             };
 
-            if advance {
-                layer_idx += 1;
-                layer = next_layer;
-                remaining_layers = rest;
+            match next_state {
+                PhmmState::Match => {
+                    layer_idx += 1;
+                    layer = next_layer;
+                    rest = next_rest;
+
+                    phmm.choose_emission(visitor, layer_idx, next_state, &layer.emission_match, phmm.mapping())?;
+                    num_emitted += 1;
+                }
+                PhmmState::Delete => {
+                    layer_idx += 1;
+                    layer = next_layer;
+                    rest = next_rest;
+                }
+                PhmmState::Insert => {
+                    phmm.choose_emission(visitor, layer_idx, next_state, &layer.emission_insert, phmm.mapping())?;
+                    num_emitted += 1;
+                }
             }
+
+            state = next_state;
         } else if state == PhmmState::Match {
             let exit_param = phmm.end().semilocal_params().score_unchecked(layer_idx);
             let exit_from_end_param = phmm.end().semilocal_params().score(End);
@@ -202,6 +232,7 @@ where
                 }
                 EndInsert::Insert => {
                     state = PhmmState::Insert;
+
                     phmm.choose_emission(visitor, layer_idx, state, &layer.emission_insert, phmm.mapping())?;
                     num_emitted += 1;
                 }
@@ -215,54 +246,6 @@ where
         aligned_layers: enter_layer..=layer_idx,
         query_range: SeqIndex(num_emitted_begin_module)..SeqIndex(num_emitted),
     })
-}
-
-/// A helper function for [`traverse_core_phmm_or_exit`], responsible for
-/// advancing the traversal when in the middle of the pHMM (not at the end).
-///
-/// This will choose the next transition and emission if applicable.
-/// [`ControlFlow::Break`] is returned if the transition exits the pHMM, and the
-/// exit parameter is returned. Otherwise, `state` and `num_emitted` are
-/// appropriately mutated, and `true` is returned if the `layer` was advanced
-/// (signaling to the caller that the index and layer variables should be
-/// updated).
-fn advance_middle<'a, P, T, V, const S: usize>(
-    phmm: &P, layer_idx: DpIndex, layer: &LayerParams<T, S>, state: &mut PhmmState, num_emitted: &mut usize, visitor: &mut V,
-) -> Result<ControlFlow<T, bool>, P::Error>
-where
-    P: AlnIndexable + GetLayer<T, S> + GetMapping<'a, S> + GetModule<End: SemiLocalParams<T>> + VisitCoreOrExit<V, T, S>,
-    T: PhmmNumber, {
-    let params = &layer.transition;
-
-    let next_state = if *state == PhmmState::Match {
-        let exit_param = phmm.end().semilocal_params().score_unchecked(layer_idx);
-        let next_state = phmm.choose_core_transition_or_exit(visitor, layer_idx, params, exit_param)?;
-
-        match PhmmState::get_from(next_state) {
-            Some(next_state) => next_state,
-            None => return Ok(ControlFlow::Break(exit_param)),
-        }
-    } else {
-        phmm.choose_core_transition(visitor, layer_idx, *state, params)?
-    };
-
-    let advance_layer = match next_state {
-        PhmmState::Match => {
-            phmm.choose_emission(visitor, layer_idx + 1, next_state, &layer.emission_match, phmm.mapping())?;
-            *num_emitted += 1;
-            true
-        }
-        PhmmState::Delete => true,
-        PhmmState::Insert => {
-            phmm.choose_emission(visitor, layer_idx, next_state, &layer.emission_insert, phmm.mapping())?;
-            *num_emitted += 1;
-            false
-        }
-    };
-
-    *state = next_state;
-
-    Ok(ControlFlow::Continue(advance_layer))
 }
 
 /// Traverses the [`DomainModule`] using a given visitor, for use with
@@ -312,7 +295,7 @@ struct TraverseDomainModuleOutput {
     num_emitted: usize,
 }
 
-impl<T, const S: usize> GlobalPhmm<'_, T, S> {
+impl<T: PhmmNumber, const S: usize> GlobalPhmm<'_, T, S> {
     /// Performs full traversal of the [`GlobalPhmm`], making decisions using
     /// the provided `visitor`.
     ///
@@ -333,7 +316,7 @@ impl<T, const S: usize> GlobalPhmm<'_, T, S> {
     }
 }
 
-impl<T, const S: usize> DomainPhmm<'_, T, S> {
+impl<T: PhmmNumber, const S: usize> DomainPhmm<'_, T, S> {
     /// Performs full traversal of the [`DomainPhmm`], making decisions using
     /// the provided `visitor`.
     ///

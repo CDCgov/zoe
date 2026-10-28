@@ -6,10 +6,17 @@ use crate::{
         GlobalPhmm,
         at_least_two::VecAtLeast2,
         components::{CorePhmm, EmissionParams, LayerParams, TransitionParams},
-        indexing::{GetCore, GetLayer, GetMapping},
+        indexing::{GetCore, GetMapping},
+        non_empty_vec::NonEmptyVec,
     },
     math::{NearlyEqual, NearlyEqualMethod},
 };
+
+impl<T, A: NearlyEqual<T>> NearlyEqual<T> for NonEmptyVec<A> {
+    fn nearly_equal<M: NearlyEqualMethod<T>>(&self, b: &Self, strategy: &M) -> (bool, Option<(T, T)>) {
+        self.as_slice().nearly_equal(&b.as_slice(), strategy)
+    }
+}
 
 impl<T, A: NearlyEqual<T>> NearlyEqual<T> for VecAtLeast2<A> {
     fn nearly_equal<M: NearlyEqualMethod<T>>(&self, b: &Self, strategy: &M) -> (bool, Option<(T, T)>) {
@@ -46,7 +53,16 @@ impl<T: NearlyEqual<T>, const S: usize> NearlyEqual<T> for LayerParams<T, S> {
 
 impl<T: NearlyEqual<T>, const S: usize> NearlyEqual<T> for CorePhmm<T, S> {
     fn nearly_equal<M: NearlyEqualMethod<T>>(&self, b: &Self, strategy: &M) -> (bool, Option<(T, T)>) {
-        self.layers().nearly_equal(b.layers(), strategy)
+        let (eq, vals) = self.layers.nearly_equal(&b.layers, strategy);
+        if !eq {
+            return (false, vals);
+        }
+        let (eq, vals) = self.begin_emission_insert.nearly_equal(&b.begin_emission_insert, strategy);
+        if !eq {
+            return (false, vals);
+        }
+        let (eq, vals) = self.begin_transition.nearly_equal(&b.begin_transition, strategy);
+        if eq { (true, None) } else { (false, vals) }
     }
 }
 
