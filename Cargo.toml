@@ -55,6 +55,9 @@ alignment-diagnostics = []
 # An experimental feature exposing a pHMM writer with user-defined precision
 dev-write-phmm-precision = []
 
+# An experimental feature exposing weighted nucleotide counts by position
+dev-nucleotide-count-weight = []
+
 [dependencies]
 arbitrary = { version = "1", default-features = false, optional = true }
 multiversion = { version = "0.9", optional = true }
