@@ -29,6 +29,11 @@ where
         NucleotideCounts { inner: [T::ZERO; 8] }
     }
 
+    /// Check if no data has been computed for this count (all zero).
+    pub fn is_empty(&self) -> bool {
+        self.inner == [T::ZERO; 8]
+    }
+
     /// Retrives the counts as an array of size 8.
     #[inline]
     #[must_use]
