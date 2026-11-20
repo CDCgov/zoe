@@ -25,6 +25,9 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
   indexing is removed
 - `SkipSampler::new` and `downsample_known_size` now return a typed error to
   enable recovery
+- pHMM traversal from alignments now uses `Alignment` to guide the traversal
+  rather than `AlignmentStates` and start indices. Changed `score_from_path` to
+  `Alignment::rescore_*_viterbi`
 
 ### Fixed
 

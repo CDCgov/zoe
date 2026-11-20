@@ -1,4 +1,3 @@
-
 use crate::data::sam::{SamOptField, SamOptRaw, SamOptRawView, SamOptValue};
 
 #[test]

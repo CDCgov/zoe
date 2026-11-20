@@ -2,9 +2,9 @@
 
 use crate::{
     alignment::{AlignOp, AlignmentIter, AlignmentStates, ByteSeq, CigletOpIter},
-    data::{cigar::Ciglet, views::IndexAdjustable},
+    data::{cigar::Ciglet, err::impl_err_conv, views::IndexAdjustable},
 };
-use std::ops::Range;
+use std::{error::Error, fmt::Display, ops::Range};
 
 // For the `Alignment` struct below, both ranges are 0-based and end-exclusive.
 // For a global alignment, the ranges will each be encompass the full length of
@@ -263,6 +263,74 @@ impl<T> Alignment<T> {
             states:      self.states,
             ref_len:     self.ref_len,
             query_len:   self.query_len,
+        }
+    }
+
+    /// Returns whether the ranges in an alignment represents a valid global
+    /// alignment (i.e., the query and reference ranges span the full lengths).
+    ///
+    /// ## Errors
+    ///
+    /// See [`NonGlobalAlignmentError`].
+    pub(crate) fn validate_global(&self) -> Result<(), NonGlobalAlignmentError> {
+        if let amt = self.unaligned_query_start()
+            && amt > 0
+        {
+            Err(NonGlobalAlignmentError::UnalignedQueryStart(amt))
+        } else if let amt = self.unaligned_ref_start()
+            && amt > 0
+        {
+            Err(NonGlobalAlignmentError::UnalignedRefStart(amt))
+        } else if let amt = self.unaligned_query_end()
+            && amt > 0
+        {
+            Err(NonGlobalAlignmentError::UnalignedQueryEnd(amt))
+        } else if let amt = self.unaligned_ref_end()
+            && amt > 0
+        {
+            Err(NonGlobalAlignmentError::UnalignedRefEnd(amt))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Returns whether an alignment represents a valid semilocal alignment
+    /// (i.e., the query range spans the full length).
+    ///
+    /// ## Errors
+    ///
+    /// See [`NonSemiLocalAlignmentError`].
+    pub(crate) fn validate_semilocal(&self) -> Result<(), NonSemiLocalAlignmentError> {
+        if let amt = self.unaligned_query_start()
+            && amt > 0
+        {
+            Err(NonSemiLocalAlignmentError::UnalignedQueryStart(amt))
+        } else if let amt = self.unaligned_query_end()
+            && amt > 0
+        {
+            Err(NonSemiLocalAlignmentError::UnalignedQueryEnd(amt))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Returns whether an alignment represents a valid domain alignment (i.e.,
+    /// the reference range spans the full length).
+    ///
+    /// ## Errors
+    ///
+    /// See [`NonDomainAlignmentError`].
+    pub(crate) fn validate_domain(&self) -> Result<(), NonDomainAlignmentError> {
+        if let amt = self.unaligned_ref_start()
+            && amt > 0
+        {
+            Err(NonDomainAlignmentError::UnalignedRefStart(amt))
+        } else if let amt = self.unaligned_ref_end()
+            && amt > 0
+        {
+            Err(NonDomainAlignmentError::UnalignedRefEnd(amt))
+        } else {
+            Ok(())
         }
     }
 }
@@ -690,3 +758,91 @@ fn get_aligned_query(
 
     query_aln
 }
+
+/// An error for when an [`Alignment`] does not represent a valid global
+/// alignment (full query against full reference).
+#[derive(Clone, Eq, PartialEq, Debug)]
+pub enum NonGlobalAlignmentError {
+    /// There were unaligned residues at the start of the query.
+    UnalignedQueryStart(usize),
+    /// There were unaligned residues at the end of the query.
+    UnalignedQueryEnd(usize),
+    /// There were unaligned residues at the start of the reference.
+    UnalignedRefStart(usize),
+    /// There were unaligned residues at the end of the reference.
+    UnalignedRefEnd(usize),
+}
+
+impl Display for NonGlobalAlignmentError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NonGlobalAlignmentError::UnalignedQueryStart(amt) => {
+                write!(f, "Found {amt} unaligned residues at the beginning of the query")
+            }
+            NonGlobalAlignmentError::UnalignedQueryEnd(amt) => {
+                write!(f, "Found {amt} unaligned residues at the end of the query")
+            }
+            NonGlobalAlignmentError::UnalignedRefStart(amt) => {
+                write!(f, "Found {amt} unaligned residues at the beginning of the reference")
+            }
+            NonGlobalAlignmentError::UnalignedRefEnd(amt) => {
+                write!(f, "Found {amt} unaligned residues at the end of the reference")
+            }
+        }
+    }
+}
+
+impl Error for NonGlobalAlignmentError {}
+impl_err_conv!(NonGlobalAlignmentError);
+
+/// An error for when an [`Alignment`] does not represent a valid semilocal
+/// alignment (full query against part of reference).
+#[derive(Clone, Eq, PartialEq, Debug)]
+pub enum NonSemiLocalAlignmentError {
+    /// There were unaligned residues at the start of the query.
+    UnalignedQueryStart(usize),
+    /// There were unaligned residues at the end of the query.
+    UnalignedQueryEnd(usize),
+}
+
+impl Display for NonSemiLocalAlignmentError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NonSemiLocalAlignmentError::UnalignedQueryStart(amt) => {
+                write!(f, "Found {amt} unaligned residues at the beginning of the query")
+            }
+            NonSemiLocalAlignmentError::UnalignedQueryEnd(amt) => {
+                write!(f, "Found {amt} unaligned residues at the end of the query")
+            }
+        }
+    }
+}
+
+impl Error for NonSemiLocalAlignmentError {}
+impl_err_conv!(NonSemiLocalAlignmentError);
+
+/// An error for when an [`Alignment`] does not represent a valid domain
+/// alignment (part of query against full reference).
+#[derive(Clone, Eq, PartialEq, Debug)]
+pub enum NonDomainAlignmentError {
+    /// There were unaligned residues at the start of the reference.
+    UnalignedRefStart(usize),
+    /// There were unaligned residues at the end of the reference.
+    UnalignedRefEnd(usize),
+}
+
+impl Display for NonDomainAlignmentError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NonDomainAlignmentError::UnalignedRefStart(amt) => {
+                write!(f, "Found {amt} unaligned residues at the beginning of the reference")
+            }
+            NonDomainAlignmentError::UnalignedRefEnd(amt) => {
+                write!(f, "Found {amt} unaligned residues at the end of the reference")
+            }
+        }
+    }
+}
+
+impl Error for NonDomainAlignmentError {}
+impl_err_conv!(NonDomainAlignmentError);

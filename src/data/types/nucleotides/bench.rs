@@ -65,11 +65,8 @@ fn is_acgtn_uc_read_simd(b: &mut Bencher) {
 }
 
 mod read_recode {
-    use crate::DEFAULT_SIMD_LANES;
-
     use super::*;
-    use crate::data::validation::recode::Recode;
-    use crate::simd::SimdByteFunctions;
+    use crate::{DEFAULT_SIMD_LANES, data::validation::recode::Recode, simd::SimdByteFunctions};
     use std::simd::prelude::*;
 
     #[bench]

@@ -101,7 +101,7 @@ impl BamHeaderInfo {
     }
 
     /// Serializes the BAM header text and reference dictionary from a
-    /// [`Header`].
+    /// [`BamHeaderInfo`].
     pub(super) fn write_to<W: Write>(&self, writer: &mut W) -> Result<(), BamError> {
         /// BAM magic string.
         const BAM_MAGIC: &[u8; 4] = b"BAM\x01";

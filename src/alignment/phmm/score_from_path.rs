@@ -1,7 +1,7 @@
 //! Functions for calculating the score of a given alignment in a pHMM.
 
 use crate::alignment::{
-    AlignmentStates,
+    Alignment,
     phmm::{
         DomainPhmm, GlobalPhmm, LocalPhmm, PhmmNumber, SemiLocalPhmm,
         traverse::alignment::{
@@ -11,11 +11,10 @@ use crate::alignment::{
     },
 };
 
-impl<T: PhmmNumber, const S: usize> GlobalPhmm<'_, T, S>
-where
-    T: 'static,
-{
-    /// Gets the score for a particular alignment.
+impl<C> Alignment<C> {
+    /// Re-computes the score for a particular alignment under the [`viterbi`]
+    /// algorithm. The score field of the alignment is not utilized (and could
+    /// be any type, such as `()`).
     ///
     /// This is designed to give the exact same score as [`viterbi`] when the
     /// best `alignment` is passed, performing all arithmetic operations in the
@@ -23,94 +22,77 @@ where
     ///
     /// ## Errors
     ///
-    /// If the alignment and/or starting coordinate are not valid for the pHMM,
-    /// then an error describing the cause is returned.
+    /// See [`GlobalTraverseFromAlignError`].
     ///
     /// [`viterbi`]: GlobalPhmm::viterbi
-    pub fn score_from_path<Q: AsRef<[u8]>>(
-        &self, seq: Q, states: &AlignmentStates,
-    ) -> Result<T, GlobalTraverseFromAlignError> {
-        self.traverse(GlobalAlignmentVisitor::new(seq.as_ref(), states, self))
+    pub fn rescore_global_viterbi<T, const S: usize>(
+        &self, phmm: &GlobalPhmm<T, S>, seq: impl AsRef<[u8]>,
+    ) -> Result<T, GlobalTraverseFromAlignError>
+    where
+        T: PhmmNumber, {
+        phmm.traverse(GlobalAlignmentVisitor::new(self, phmm, seq.as_ref())?)
     }
-}
 
-impl<T: PhmmNumber, const S: usize> LocalPhmm<'_, T, S>
-where
-    T: 'static,
-{
-    /// Gets the best score for a particular alignment.
+    /// Re-computes the score for a particular alignment under the [`viterbi`]
+    /// algorithm. The score field of the alignment is not utilized (and could
+    /// be any type, such as `()`).
     ///
-    /// The starting 0-based index of the alignment within reference coordinates
-    /// is passed. If the alignment is empty (i.e., all soft-clipping), then
-    /// `ref_start` is ignored.
-    ///
-    /// The score may be infinite if no paths have a nonzero probability. This
-    /// is designed to give the exact same score as [`viterbi`] when the best
-    /// `path` is passed, performing all arithmetic operations in the same order
-    /// so as not to change the floating point error.
+    /// This is designed to give the exact same score as [`viterbi`] when the
+    /// best `alignment` is passed, performing all arithmetic operations in the
+    /// same order so as not to change the floating point error.
     ///
     /// ## Errors
     ///
-    /// If the alignment and/or starting coordinate are not valid for the pHMM,
-    /// then an error describing the cause is returned.
+    /// See [`LocalTraverseFromAlignError`].
     ///
     /// [`viterbi`]: LocalPhmm::viterbi
-    pub fn score_from_path<Q: AsRef<[u8]>>(
-        &self, seq: Q, alignment: &AlignmentStates, ref_start: usize,
-    ) -> Result<T, LocalTraverseFromAlignError> {
-        self.traverse(LocalAlignmentVisitor::new(seq.as_ref(), alignment, ref_start, self)?)
+    pub fn rescore_local_viterbi<T, const S: usize>(
+        &self, phmm: &LocalPhmm<T, S>, seq: impl AsRef<[u8]>,
+    ) -> Result<T, LocalTraverseFromAlignError>
+    where
+        T: PhmmNumber + 'static, {
+        phmm.traverse(LocalAlignmentVisitor::new(self, phmm, seq.as_ref())?)
     }
-}
 
-impl<T: PhmmNumber, const S: usize> DomainPhmm<'_, T, S>
-where
-    T: 'static,
-{
-    /// Gets the best score for a particular alignment.
+    /// Re-computes the score for a particular alignment under the [`viterbi`]
+    /// algorithm. The score field of the alignment is not utilized (and could
+    /// be any type, such as `()`).
     ///
-    /// The score may be infinite if no paths have a nonzero probability. This
-    /// is designed to give the exact same score as [`viterbi`] when the best
-    /// `path` is passed, performing all arithmetic operations in the same order
-    /// so as not to change the floating point error.
+    /// This is designed to give the exact same score as [`viterbi`] when the
+    /// best `alignment` is passed, performing all arithmetic operations in the
+    /// same order so as not to change the floating point error.
     ///
     /// ## Errors
     ///
-    /// If the alignment and/or starting coordinate are not valid for the pHMM,
-    /// then an error describing the cause is returned.
+    /// See [`DomainTraverseFromAlignError`].
     ///
     /// [`viterbi`]: DomainPhmm::viterbi
-    pub fn score_from_path<Q: AsRef<[u8]>>(
-        &self, seq: Q, states: &AlignmentStates,
-    ) -> Result<T, DomainTraverseFromAlignError> {
-        self.traverse(DomainAlignmentVisitor::new(seq.as_ref(), states, self)?)
+    pub fn rescore_domain_viterbi<T, const S: usize>(
+        &self, phmm: &DomainPhmm<T, S>, seq: impl AsRef<[u8]>,
+    ) -> Result<T, DomainTraverseFromAlignError>
+    where
+        T: PhmmNumber + 'static, {
+        phmm.traverse(DomainAlignmentVisitor::new(self, phmm, seq.as_ref())?)
     }
-}
 
-impl<T: PhmmNumber, const S: usize> SemiLocalPhmm<'_, T, S>
-where
-    T: 'static,
-{
-    /// Gets the best score for a particular path.
+    /// Re-computes the score for a particular alignment under the [`viterbi`]
+    /// algorithm. The score field of the alignment is not utilized (and could
+    /// be any type, such as `()`).
     ///
-    /// The starting 0-based index of the alignment within reference coordinates
-    /// is passed. If the alignment is empty (i.e., the query sequence is empty
-    /// and as such there are no states in the alignment), then `ref_start` is
-    /// ignored.
-    ///
-    /// The score may be infinite if no paths have a nonzero probability. This
-    /// is designed to give the exact same score as [`viterbi`] when the best
-    /// `path` is passed, performing all arithmetic operations in the same order
-    /// so as not to change the floating point error.
+    /// This is designed to give the exact same score as [`viterbi`] when the
+    /// best `alignment` is passed, performing all arithmetic operations in the
+    /// same order so as not to change the floating point error.
     ///
     /// ## Errors
     ///
-    /// If the alignment and/or starting coordinate are not valid for the pHMM,
-    /// then an error describing the cause is returned.
+    /// See [`SemiLocalTraverseFromAlignError`].
     ///
-    /// [`viterbi`]: LocalPhmm::viterbi
-    pub fn score_from_path<Q: AsRef<[u8]>>(
-        &self, seq: Q, states: &AlignmentStates, ref_start: usize,
-    ) -> Result<T, SemiLocalTraverseFromAlignError> {
-        self.traverse(SemiLocalAlignmentVisitor::new(seq.as_ref(), states, ref_start, self)?)
+    /// [`viterbi`]: SemiLocalPhmm::viterbi
+    pub fn rescore_semilocal_viterbi<T, const S: usize>(
+        &self, phmm: &SemiLocalPhmm<T, S>, seq: impl AsRef<[u8]>,
+    ) -> Result<T, SemiLocalTraverseFromAlignError>
+    where
+        T: PhmmNumber + 'static, {
+        phmm.traverse(SemiLocalAlignmentVisitor::new(self, phmm, seq.as_ref())?)
     }
 }
