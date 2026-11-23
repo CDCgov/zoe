@@ -22,6 +22,10 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 - `SkipSampler::new` and `downsample_known_size` now return a typed error to
   enable recovery
 
+### Fixed
+
+- Improved error message formatting in `SamOptRaw::get` and `SamOptRawView::get`
+
 ### Removed
 
 - Deprecated `pairwise_align_with` in favor of `Alignment::get_aligned_seqs`

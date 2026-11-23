@@ -197,15 +197,9 @@ impl<'a> SamOptRawView<'a> {
 
                 let tag = SamOptField::parse_tag(this_tag)?;
                 let type_code = SamOptField::parse_type(type_text)?;
+                let opt_field = SamOptField::parse_value(tag, type_code, string_value)
+                    .with_context(format!("Failed to parse field '{field}'"))?;
 
-                let opt_field = match SamOptField::parse_value(tag, type_code, string_value) {
-                    Ok(opt_field) => opt_field,
-                    Err(e) => {
-                        return Err(std::io::Error::other(format!(
-                            "Failed to parse field '{field}' due to error: {e}"
-                        )));
-                    }
-                };
                 return Ok(Some(opt_field));
             }
         }
