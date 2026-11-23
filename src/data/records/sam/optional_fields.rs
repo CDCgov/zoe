@@ -1,7 +1,11 @@
 //! Structs for holding optional fields in a SAM file.
 
 use crate::{
-    data::err::ResultWithErrorContext, iter_utils::ProcessResultsExt, math::AnyInt, prelude::*, search::ToStrRangeSearch,
+    data::err::{ResultWithErrorContext, WrapResult},
+    iter_utils::ProcessResultsExt,
+    math::AnyInt,
+    prelude::*,
+    search::ToStrRangeSearch,
 };
 use std::{
     fmt::{Display, Write},
@@ -198,7 +202,7 @@ impl<'a> SamOptRawView<'a> {
                 let tag = SamOptField::parse_tag(this_tag)?;
                 let type_code = SamOptField::parse_type(type_text)?;
                 let opt_field = SamOptField::parse_value(tag, type_code, string_value)
-                    .with_context(format!("Failed to parse field '{field}'"))?;
+                    .with_context(|| format!("Failed to parse field '{field}'"))?;
 
                 return Ok(Some(opt_field));
             }
@@ -526,7 +530,7 @@ impl OptArray {
             "f" => {
                 let values = pieces
                     .map(|value| {
-                        let parsed = value.parse::<f32>().map_err(std::io::Error::other)?;
+                        let parsed = value.parse::<f32>().wrap()?;
                         if !parsed.is_finite() {
                             return Err(std::io::Error::other("'B:f' values must be finite"));
                         }

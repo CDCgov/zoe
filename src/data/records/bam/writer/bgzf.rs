@@ -213,9 +213,7 @@ impl<W: Write, C: BlockCompressor> BgzfWriter<W, C> {
         const STORED_DEFLATE_HEADER: u8 = 0b0000_0001;
 
         let payload = &self.payload;
-        let len = u16::try_from(payload.len())
-            .map_err(std::io::Error::other)
-            .with_context("BGZF payload length cannot be represented with u16.")?;
+        let len = u16::try_from(payload.len()).with_context("BGZF payload length cannot be represented with u16.")?;
         let nlen = !len;
         // (BGZF header len `12` + gzip header len `6` + deflate header len `5`
         // + payload len + gzip footer len `8`) - 1
@@ -255,12 +253,8 @@ impl<W: Write, C: BlockCompressor> BgzfWriter<W, C> {
             .ok_or_else(|| std::io::Error::other("Compressed DEFLATE length exceeds output buffer."))?;
 
         let payload = &self.payload;
-        let len = u16::try_from(payload.len())
-            .map_err(std::io::Error::other)
-            .with_context("BGZF payload length cannot be represented with u16.")?;
-        let deflate_len = u16::try_from(deflate.len())
-            .map_err(std::io::Error::other)
-            .with_context("Raw DEFLATE length cannot be represented with u16.")?;
+        let len = u16::try_from(payload.len()).with_context("BGZF payload length cannot be represented with u16.")?;
+        let deflate_len = u16::try_from(deflate.len()).with_context("Raw DEFLATE length cannot be represented with u16.")?;
         // (BGZF header len `12` + gzip header len `6` + raw DEFLATE len
         // + gzip footer len `8`) - 1
         let bsize = deflate_len
