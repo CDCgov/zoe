@@ -27,7 +27,7 @@
 //!   This method keeps each element with a given probability. Unlike reservoir
 //!   sampling or *Method D*, the number of yielded elements may fluctuate.
 //!
-//! ### Example
+//! ## Examples
 //!
 //! The following example shows downsampling of a `Vec<usize>`. Since the
 //! iterator over `Vec<usize>` implements [`ExactSizeIterator`], the
@@ -76,7 +76,13 @@
 //! [`downsample_bernoulli`]: DownsampleBernoulli::downsample_bernoulli
 
 #![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+
+use crate::data::err::{ErrorWithContext, WrapError};
 use rand::{Rng, RngExt, seq::IndexedMutRandom};
+use std::{
+    error::Error,
+    fmt::{Debug, Display},
+};
 
 /// An iterator that efficiently downsampler from another iterator using *Method
 /// D*.
@@ -98,14 +104,20 @@ impl<I: Iterator, R: Rng> SkipSampler<I, R> {
     /// Creates a new [`SkipSampler`] iterator that wraps and randomly
     /// subsamples another iterator of known size using *Method D*.
     ///
+    /// ## Validity
+    ///
+    /// The length of `iterator` must match `total_items`.
+    ///
     /// ## Errors
     ///
-    /// The sample target size must be smaller than the total population.
-    pub fn new(iterator: I, target: usize, total_items: usize, mut rng: R) -> std::io::Result<Self> {
+    /// The sample target size must be no larger than the total population.
+    pub fn new(iterator: I, target: usize, total_items: usize, mut rng: R) -> Result<Self, InsufficientLenError<I>> {
         if target > total_items {
-            return Err(std::io::Error::other(format!(
-                "The sample target size {target} should not be larger than the population size {total_items}!"
-            )));
+            return Err(InsufficientLenError {
+                requested: target,
+                available: total_items,
+                iter:      iterator,
+            });
         }
 
         let remaining_samples = target;
@@ -372,8 +384,8 @@ pub trait DownsampleKnownSize: ExactSizeIterator + Sized {
     ///
     /// ## Errors
     ///
-    /// The sample target size must be smaller than the total population.
-    fn downsample_known_size<R>(self, rng: R, target: usize) -> std::io::Result<SkipSampler<Self, R>>
+    /// The sample target size must be no larger than the total population.
+    fn downsample_known_size<R>(self, rng: R, target: usize) -> Result<SkipSampler<Self, R>, InsufficientLenError<Self>>
     where
         R: Rng;
 }
@@ -383,10 +395,126 @@ where
     I: ExactSizeIterator,
 {
     #[inline]
-    fn downsample_known_size<R>(self, rng: R, target: usize) -> std::io::Result<SkipSampler<I, R>>
+    fn downsample_known_size<R>(self, rng: R, target: usize) -> Result<SkipSampler<I, R>, InsufficientLenError<I>>
     where
         R: Rng, {
         let total_items = self.len();
         SkipSampler::new(self, target, total_items, rng)
+    }
+}
+
+/// An error returned when insufficient elements are present in an iterator to
+/// reach the specified downsampling target.
+///
+/// This is returned from [`downsample_known_size`] and [`SkipSampler::new`].
+///
+/// [`downsample_known_size`]: DownsampleKnownSize::downsample_known_size
+pub struct InsufficientLenError<I> {
+    /// The number of requested items in the downsampled iterator.
+    pub requested: usize,
+    /// The number of available items in the original iterator.
+    pub available: usize,
+    /// The original iterator, returned to allow recovery from the error.
+    pub iter:      I,
+}
+
+impl<I> Debug for InsufficientLenError<I> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Do not include the iterator in the debug implementation, since we
+        // want the error to always implement Debug regardless of whether the
+        // iterator does
+        f.debug_struct("InsufficientLenError")
+            .field("requested", &self.requested)
+            .field("available", &self.available)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<I> Display for InsufficientLenError<I> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "The sample target size {target} should not be larger than the population size {total_items}",
+            target = self.requested,
+            total_items = self.available
+        )
+    }
+}
+
+impl<I> Error for InsufficientLenError<I> {}
+
+/// A representation of [`InsufficientLenError`] that does not contain the
+/// generic iterator, and therefore will always implement [`Send`] and [`Sync`].
+#[derive(Debug)]
+struct InsufficientLenInnerError {
+    /// The number of requested items in the downsampled iterator.
+    requested: usize,
+    /// The number of available items in the original iterator.
+    available: usize,
+}
+
+impl Display for InsufficientLenInnerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "The sample target size {target} should not be larger than the population size {total_items}",
+            target = self.requested,
+            total_items = self.available
+        )
+    }
+}
+
+impl Error for InsufficientLenInnerError {}
+
+// Manual implementations are used since we must drop the generic iterator by
+// using InsufficientLenInnerError
+
+impl<I> From<InsufficientLenError<I>> for ErrorWithContext {
+    fn from(value: InsufficientLenError<I>) -> Self {
+        InsufficientLenInnerError {
+            requested: value.requested,
+            available: value.available,
+        }
+        .wrap()
+    }
+}
+
+impl<I> From<InsufficientLenError<I>> for std::io::Error {
+    fn from(value: InsufficientLenError<I>) -> Self {
+        std::io::Error::other(InsufficientLenInnerError {
+            requested: value.requested,
+            available: value.available,
+        })
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use crate::iter_utils::sampling::DownsampleKnownSize;
+    use rand_xoshiro::{Xoshiro256StarStar, rand_core::SeedableRng};
+
+    #[test]
+    fn same_number() {
+        let mut rng = Xoshiro256StarStar::seed_from_u64(42);
+
+        let nums = vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        let downsampled = nums
+            .iter()
+            .copied()
+            .downsample_known_size(&mut rng, 10)
+            .unwrap()
+            .collect::<Vec<_>>();
+        assert_eq!(nums, downsampled);
+    }
+
+    #[test]
+    fn too_many() {
+        let mut rng = Xoshiro256StarStar::seed_from_u64(42);
+
+        let nums = vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        let Err(err) = nums.iter().copied().downsample_known_size(&mut rng, 11) else {
+            panic!()
+        };
+        assert_eq!(nums, err.iter.collect::<Vec<_>>());
     }
 }

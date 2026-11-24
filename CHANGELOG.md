@@ -19,6 +19,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
   altered constructors and indexing. `GetLayer` is replaced with a new
   `GetParams`. Traversal methods now require `T: PhmmNumber`. Infallible
   indexing is removed
+- `SkipSampler::new` and `downsample_known_size` now return a typed error to
+  enable recovery
 
 ### Removed
 
