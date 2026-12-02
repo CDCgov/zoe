@@ -161,44 +161,52 @@ pub struct AnnotationIter<'a> {
     inner: Option<&'a str>,
 }
 
-impl<'a> Iterator for AnnotationIter<'a> {
-    type Item = std::io::Result<&'a str>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+impl<'a> AnnotationIter<'a> {
+    fn next_helper(&mut self) -> std::io::Result<Option<&'a str>> {
         // Take the inner string (clearing the field to None) or abort. This
         // ensures errors abort the iterator
-        let inner = std::mem::take(&mut self.inner)?;
+        let Some(inner) = std::mem::take(&mut self.inner) else {
+            return Ok(None);
+        };
 
         let Some(closing_brace_idx) = inner.find(['}', '{']) else {
             // Happy path: a single annotation and only one set of braces. This
             // will abort the iterator since self.inner is now None
-            return Some(Ok(inner));
+            return Ok(Some(inner));
         };
 
         // Confirm the brace is }, or error
         if inner[closing_brace_idx..].starts_with('{') {
-            return Some(Err(std::io::Error::other(
+            return Err(std::io::Error::other(
                 "Found a second opening brace before a closing brace was found in the header",
-            )));
+            ));
         }
 
         let Some(opening_brace_idx) = inner.str_search_in(closing_brace_idx + 1..).find(['}', '{']) else {
-            return Some(Err(std::io::Error::other(
+            return Err(std::io::Error::other(
                 "Found a closing brace without a preceding opening brace in the header",
-            )));
+            ));
         };
 
         // Confirm the brace is {, or error
         if inner[opening_brace_idx..].starts_with('}') {
-            return Some(Err(std::io::Error::other(
+            return Err(std::io::Error::other(
                 "Found a closing brace without a preceding opening brace in the header",
-            )));
+            ));
         }
 
         // Reset inner so that the iterator continues
         self.inner = Some(&inner[opening_brace_idx + 1..]);
 
-        Some(Ok(&inner[..closing_brace_idx]))
+        Ok(Some(&inner[..closing_brace_idx]))
+    }
+}
+
+impl<'a> Iterator for AnnotationIter<'a> {
+    type Item = std::io::Result<&'a str>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.next_helper().transpose()
     }
 }
 
@@ -216,39 +224,39 @@ pub struct AnnotationIntoIter {
     inner: Option<String>,
 }
 
-impl Iterator for AnnotationIntoIter {
-    type Item = std::io::Result<String>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+impl AnnotationIntoIter {
+    fn next_helper(&mut self) -> std::io::Result<Option<String>> {
         // Take the inner string (clearing the field to None) or abort. This
         // ensures errors abort the iterator
-        let mut inner = std::mem::take(&mut self.inner)?;
+        let Some(mut inner) = std::mem::take(&mut self.inner) else {
+            return Ok(None);
+        };
 
         let Some(closing_brace_idx) = inner.find(['}', '{']) else {
             // Happy path: a single annotation and only one set of braces. The
             // bare minimum number of allocations are performed. This will abort
             // the iterator since self.inner is now None
-            return Some(Ok(inner));
+            return Ok(Some(inner));
         };
 
         // Confirm the brace is }, or error
         if inner[closing_brace_idx..].starts_with('{') {
-            return Some(Err(std::io::Error::other(
+            return Err(std::io::Error::other(
                 "Found a second opening brace before a closing brace was found in the header",
-            )));
+            ));
         }
 
         let Some(opening_brace_idx) = inner.str_search_in(closing_brace_idx + 1..).find(['}', '{']) else {
-            return Some(Err(std::io::Error::other(
+            return Err(std::io::Error::other(
                 "Found a closing brace without a preceding opening brace in the header",
-            )));
+            ));
         };
 
         // Confirm the brace is {, or error
         if inner[opening_brace_idx..].starts_with('}') {
-            return Some(Err(std::io::Error::other(
+            return Err(std::io::Error::other(
                 "Found a closing brace without a preceding opening brace in the header",
-            )));
+            ));
         }
 
         let annotation = inner[..closing_brace_idx].to_string();
@@ -258,6 +266,14 @@ impl Iterator for AnnotationIntoIter {
         inner.drain(..=opening_brace_idx);
         self.inner = Some(inner);
 
-        Some(Ok(annotation))
+        Ok(Some(annotation))
+    }
+}
+
+impl Iterator for AnnotationIntoIter {
+    type Item = std::io::Result<String>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.next_helper().transpose()
     }
 }
