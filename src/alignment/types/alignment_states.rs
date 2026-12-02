@@ -13,11 +13,6 @@ use std::ops::Range;
 /// increment-operation pairs as a vector of [`Ciglet`] structs. This allows for
 /// less parsing/checking during use.
 ///
-/// ## Validity
-///
-/// This struct does not guarantee that the operations in each [`Ciglet`] are
-/// valid.
-///
 /// [`AlignmentStates`] ensures that the increments are non-zero and that
 /// adjacent [`Ciglet`] values have distinct operations. There are some
 /// unchecked functions which may invalidate this, although those functions have
