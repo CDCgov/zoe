@@ -79,6 +79,9 @@ pub use score_from_path::*;
 #[cfg(test)]
 mod test;
 
+#[cfg(test)]
+mod bench;
+
 /// Needleman–Wunsch algorithm (non-vectorized), yielding the optimal score.
 ///
 /// Provides the globally optimal sequence alignment score using affine gap
@@ -182,10 +185,12 @@ pub fn nw_scalar_score<const S: usize>(reference: &[u8], query: &ScalarProfile<S
             gap_open + gap_extend * (r - 1) as i32
         };
 
+        let weights = matrix.get_row(reference_base);
+
         // Iterate over Q (index=c). Assumes that h contains H[r-1,c-1].
         for c in 0..query.len() {
             // W[r,c]
-            let match_score = i32::from(matrix.get_weight(reference_base, query[c]));
+            let match_score = i32::from(weights.get_weight(query[c]));
             // Temporarily update to H[r-1,c-1] + W[r,c]
             h += match_score;
 
@@ -298,10 +303,12 @@ pub fn nw_scalar_align<const S: usize>(reference: &[u8], query: &ScalarProfile<S
         let mut f = 2 * gap_open + r as i32 * gap_extend;
         let mut h = if r == 0 { 0 } else { gap_open + gap_extend * (r - 1) as i32 };
 
+        let weights = matrix.get_row(reference_base);
+
         for c in 0..query.len() {
             backtrack.move_to(r, c);
 
-            let match_score = i32::from(matrix.get_weight(reference_base, query[c]));
+            let match_score = i32::from(weights.get_weight(query[c]));
             h += match_score;
 
             let mut e = e_row[c];

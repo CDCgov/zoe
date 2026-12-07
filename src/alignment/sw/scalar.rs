@@ -93,10 +93,12 @@ pub fn sw_scalar_score<const S: usize>(reference: &[u8], query: &ScalarProfile<S
         // bases consumed in Q)
         let mut h = 0;
 
+        let weights = matrix.get_row(reference_base);
+
         // Iterate over Q (index=c). Assumes that h contains H[r-1,c-1].
         for c in 0..query.len() {
             // W[r,c]
-            let match_score = i32::from(matrix.get_weight(reference_base, query[c]));
+            let match_score = i32::from(weights.get_weight(query[c]));
             // Temporarily update to H[r-1,c-1] + W[r,c]
             h += match_score;
 
@@ -207,10 +209,12 @@ pub fn sw_scalar_align<const S: usize>(reference: &[u8], query: &ScalarProfile<S
         let mut f = gap_open;
         let mut h = 0;
 
+        let weights = matrix.get_row(reference_base);
+
         for c in 0..query.len() {
             backtrack.move_to(r, c);
 
-            let match_score = i32::from(matrix.get_weight(reference_base, query[c]));
+            let match_score = i32::from(weights.get_weight(query[c]));
             h += match_score;
 
             let mut e = e_row[c];
@@ -318,11 +322,13 @@ where
         let mut f = gap_open;
         let mut h = 0;
 
+        let weights = matrix.get_row(reference_base);
+
         for c in 0..query.len() {
             backtrack.move_to(r, c);
 
             // matching is the default direction
-            let match_score = i32::from(matrix.get_weight(reference_base, query[c]));
+            let match_score = i32::from(weights.get_weight(query[c]));
             h += match_score;
 
             let mut e = e_row[c];
