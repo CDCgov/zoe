@@ -5,7 +5,7 @@ use crate::{
     alignment::{AlignOp, AlignmentStates, NextCiglet},
     data::{
         arbitrary::ArbitrarySpecs,
-        cigar::{Cigar, Ciglet, FormatCigletForCigarVec, LenInAlignment},
+        cigar::{Cigar, CigarLengths, Ciglet, FormatCigletForCigarVec},
     },
 };
 use arbitrary::{Arbitrary, Result, Unstructured};
@@ -445,7 +445,7 @@ impl ClampAlignment for AlignmentStates {
 
     #[inline]
     fn clamp_query_len(&mut self, max_query_len: usize) {
-        let needs_shrink = match self.query_len_in_alignment_checked() {
+        let needs_shrink = match self.query_residues_consumed_checked() {
             Some(query_len) => query_len > max_query_len,
             None => true,
         };
@@ -478,7 +478,7 @@ impl ClampAlignment for AlignmentStates {
         ciglets.next_ciglet_back_if_op(|op| op == AlignOp::H);
         ciglets.next_ciglet_back_if_op(|op| op == AlignOp::S);
 
-        let needs_shrink = match ciglets.query_len_in_alignment_checked() {
+        let needs_shrink = match ciglets.query_residues_consumed_checked() {
             Some(query_len) => query_len > max_query_len,
             None => true,
         };
@@ -543,7 +543,7 @@ impl ClampAlignment for AlignmentStates {
 
     #[inline]
     fn clamp_match_len(&mut self, max_match_len: usize) {
-        let needs_shrink = match self.ref_len_in_alignment_checked() {
+        let needs_shrink = match self.ref_residues_consumed_checked() {
             Some(match_len) => match_len > max_match_len,
             None => true,
         };

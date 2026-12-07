@@ -397,62 +397,104 @@ impl FromIterator<Ciglet> for Result<Cigar, CigarError> {
 ///
 /// This is implemented for anything that can be converted into an iterator of
 /// [`Ciglet`] values via the trait [`ToCigletIterator`].
-pub trait LenInAlignment {
+pub trait CigarLengths {
     /// Sums lengths for operations `M`, `D`, `N`, `X`, and `=`, which is the
     /// length of the reference that is included in the alignment.
     #[must_use]
-    fn ref_len_in_alignment(&self) -> usize;
+    fn ref_residues_consumed(&self) -> usize;
 
     /// Sums lengths for operations `M`, `I`, `S`, `X`, `=`, which is the length
     /// of the query that is included in the alignment.
     #[must_use]
-    fn query_len_in_alignment(&self) -> usize;
+    fn query_residues_consumed(&self) -> usize;
 
-    /// A checked version of [`ref_len_in_alignment`], returning `None` on
+    /// A checked version of [`ref_residues_consumed`], returning `None` on
     /// overflow.
     ///
-    /// [`ref_len_in_alignment`]: LenInAlignment::ref_len_in_alignment
+    /// [`ref_residues_consumed`]: CigarLengths::ref_residues_consumed
     #[must_use]
-    fn ref_len_in_alignment_checked(&self) -> Option<usize>;
+    fn ref_residues_consumed_checked(&self) -> Option<usize>;
 
-    /// A checked version of [`query_len_in_alignment`], returning `None` on
+    /// A checked version of [`query_residues_consumed`], returning `None` on
     /// overflow.
     ///
-    /// [`query_len_in_alignment`]: LenInAlignment::query_len_in_alignment
+    /// [`query_residues_consumed`]: CigarLengths::query_residues_consumed
     #[must_use]
-    fn query_len_in_alignment_checked(&self) -> Option<usize>;
+    fn query_residues_consumed_checked(&self) -> Option<usize>;
 }
 
-impl<T> LenInAlignment for T
+impl<T> CigarLengths for T
 where
     T: ToCigletIterator,
 {
     #[inline]
+    fn ref_residues_consumed(&self) -> usize {
+        self.to_ciglet_iterator()
+            .filter_map(|ciglet| ciglet.op.consumes_ref().then_some(ciglet.inc))
+            .sum()
+    }
+
+    #[inline]
+    fn query_residues_consumed(&self) -> usize {
+        self.to_ciglet_iterator()
+            .filter_map(|ciglet| ciglet.op.consumes_query().then_some(ciglet.inc))
+            .sum()
+    }
+
+    #[inline]
+    fn ref_residues_consumed_checked(&self) -> Option<usize> {
+        self.to_ciglet_iterator()
+            .filter_map(|ciglet| ciglet.op.consumes_ref().then_some(ciglet.inc))
+            .try_fold(0, usize::checked_add)
+    }
+
+    #[inline]
+    fn query_residues_consumed_checked(&self) -> Option<usize> {
+        self.to_ciglet_iterator()
+            .filter_map(|ciglet| ciglet.op.consumes_query().then_some(ciglet.inc))
+            .try_fold(0, usize::checked_add)
+    }
+}
+
+#[deprecated(since = "0.0.38", note = "Use CigarLengths instead")]
+pub trait LenInAlignment: CigarLengths {
+    /// See [`CigarLengths::ref_residues_consumed`]
+    #[must_use]
+    #[deprecated(since = "0.0.38", note = "Use CigarLengths::ref_residues_consumed instead")]
+    fn ref_len_in_alignment(&self) -> usize;
+
+    /// See [`CigarLengths::query_residues_consumed`]
+    #[must_use]
+    #[deprecated(since = "0.0.38", note = "Use CigarLengths::query_residues_consumed instead")]
+    fn query_len_in_alignment(&self) -> usize;
+
+    /// See [`CigarLengths::ref_residues_consumed_checked`]
+    #[must_use]
+    #[deprecated(since = "0.0.38", note = "Use CigarLengths::ref_residues_consumed_checked instead")]
+    fn ref_len_in_alignment_checked(&self) -> Option<usize>;
+
+    /// See [`CigarLengths::query_residues_consumed_checked`]
+    #[must_use]
+    #[deprecated(since = "0.0.38", note = "Use CigarLengths::query_residues_consumed_checked instead")]
+    fn query_len_in_alignment_checked(&self) -> Option<usize>;
+}
+
+#[allow(deprecated)]
+impl<T: CigarLengths> LenInAlignment for T {
     fn ref_len_in_alignment(&self) -> usize {
-        self.to_ciglet_iterator()
-            .filter_map(|ciglet| ciglet.op.consumes_ref().then_some(ciglet.inc))
-            .sum()
+        self.ref_residues_consumed()
     }
 
-    #[inline]
     fn query_len_in_alignment(&self) -> usize {
-        self.to_ciglet_iterator()
-            .filter_map(|ciglet| ciglet.op.consumes_query().then_some(ciglet.inc))
-            .sum()
+        self.query_residues_consumed()
     }
 
-    #[inline]
     fn ref_len_in_alignment_checked(&self) -> Option<usize> {
-        self.to_ciglet_iterator()
-            .filter_map(|ciglet| ciglet.op.consumes_ref().then_some(ciglet.inc))
-            .try_fold(0, usize::checked_add)
+        self.ref_residues_consumed_checked()
     }
 
-    #[inline]
     fn query_len_in_alignment_checked(&self) -> Option<usize> {
-        self.to_ciglet_iterator()
-            .filter_map(|ciglet| ciglet.op.consumes_query().then_some(ciglet.inc))
-            .try_fold(0, usize::checked_add)
+        self.query_residues_consumed_checked()
     }
 }
 

@@ -382,7 +382,7 @@ fn test_iter_checked_rev() {
 }
 
 #[test]
-fn test_ref_len_in_alignment() {
+fn test_ref_residues_consumed() {
     let cigars = [
         ("4S10M2I2D3M4H4P", 15),
         ("", 0),
@@ -394,8 +394,8 @@ fn test_ref_len_in_alignment() {
 
     for (c, l) in cigars {
         let cigar = Cigar::from_slice_unchecked(c.as_bytes());
-        assert_eq!(cigar.ref_len_in_alignment(), l);
-        assert_eq!(cigar.ref_len_in_alignment_checked(), Some(l));
+        assert_eq!(cigar.ref_residues_consumed(), l);
+        assert_eq!(cigar.ref_residues_consumed_checked(), Some(l));
     }
 
     let overflowing = [
@@ -406,11 +406,11 @@ fn test_ref_len_in_alignment() {
         Ciglet { inc: 1, op: AlignOp::M },
     ];
 
-    assert_eq!(overflowing.as_slice().ref_len_in_alignment_checked(), None);
+    assert_eq!(overflowing.as_slice().ref_residues_consumed_checked(), None);
 }
 
 #[test]
-fn test_query_len_in_alignment() {
+fn test_query_residues_consumed() {
     let cigars = [
         ("4S10M2I2D3M4H4P", 19),
         ("", 0),
@@ -422,8 +422,8 @@ fn test_query_len_in_alignment() {
 
     for (c, l) in cigars {
         let cigar = Cigar::from_slice_unchecked(c.as_bytes());
-        assert_eq!(cigar.query_len_in_alignment(), l);
-        assert_eq!(cigar.query_len_in_alignment_checked(), Some(l));
+        assert_eq!(cigar.query_residues_consumed(), l);
+        assert_eq!(cigar.query_residues_consumed_checked(), Some(l));
     }
 
     let overflowing = [
@@ -434,7 +434,7 @@ fn test_query_len_in_alignment() {
         Ciglet { inc: 1, op: AlignOp::S },
     ];
 
-    assert_eq!(overflowing.as_slice().query_len_in_alignment_checked(), None);
+    assert_eq!(overflowing.as_slice().query_residues_consumed_checked(), None);
 }
 
 #[test]

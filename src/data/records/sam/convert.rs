@@ -1,7 +1,7 @@
 use crate::{
     alignment::{AlignOp, Alignment, AlignmentStates, MaybeAligned, NextCiglet},
     data::{
-        cigar::{CigarError, LenInAlignment},
+        cigar::{CigarError, CigarLengths},
         err::impl_err_conv,
         nucleotides::Nucleotides,
         phred::QualityScores,
@@ -144,10 +144,10 @@ impl SamData {
         let query_range_start = soft_clipping_front;
 
         // Compute number of residues consumed in CIGAR
-        let Some(aligned_ref_len) = states.ref_len_in_alignment_checked() else {
+        let Some(aligned_ref_len) = states.ref_residues_consumed_checked() else {
             return Err(ToAlignmentError::OverflowingCigarRefInc);
         };
-        let Some(query_len) = states.query_len_in_alignment_checked() else {
+        let Some(query_len) = states.query_residues_consumed_checked() else {
             return Err(ToAlignmentError::OverflowingCigarQueryInc);
         };
 

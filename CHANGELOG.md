@@ -62,6 +62,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 - Reduced allocations and improved runtime of `SamReader`
 - Constructors for record readers now return `OpenReaderError` to allow users to
   handle empty file errors
+- Deprecating `LenInAlignment` in favor of `CigarLengths`, with methods renamed
+  from `ref_len_in_alignment` to `ref_len_consumed` (and similar for query)
 
 ### Fixed
 

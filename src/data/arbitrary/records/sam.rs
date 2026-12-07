@@ -10,7 +10,7 @@ use crate::{
         arbitrary::{
             ArbitrarySpecs, ByteSet, CigarSpecs, FloatSpecs, NucleotidesSpecs, QualityScoresSpecs, StringSpecs, VecSpecs,
         },
-        cigar::{Cigar, LenInAlignment},
+        cigar::{Cigar, CigarLengths},
         sam::{Flag, OptArray, SamData, SamOptField, SamOptRaw, SamOptValue, is_missing_sam_field},
     },
     prelude::{Len, Nucleotides, QualityScores},
@@ -129,7 +129,7 @@ impl<'a> ArbitrarySpecs<'a> for SamDataSpecs {
             }
 
             let cigar = cigar_specs.make_arbitrary(u)?;
-            seq.shorten_to(cigar.query_len_in_alignment());
+            seq.shorten_to(cigar.query_residues_consumed());
             cigar
         } else {
             self.cigar.make_arbitrary(u)?
@@ -144,7 +144,7 @@ impl<'a> ArbitrarySpecs<'a> for SamDataSpecs {
         let pos = match (self.nonzero_pos, self.cap_end_pos) {
             (false, false) => usize::arbitrary(u)?,
             (false, true) => {
-                if let Some(match_len) = cigar.ref_len_in_alignment_checked() {
+                if let Some(match_len) = cigar.ref_residues_consumed_checked() {
                     u.int_in_range(0..=(usize::MAX - match_len))?
                 } else {
                     usize::arbitrary(u)?
@@ -152,7 +152,7 @@ impl<'a> ArbitrarySpecs<'a> for SamDataSpecs {
             }
             (true, false) => NonZeroUsize::arbitrary(u)?.into(),
             (true, true) => {
-                if let Some(match_len) = cigar.ref_len_in_alignment_checked()
+                if let Some(match_len) = cigar.ref_residues_consumed_checked()
                     && match_len < usize::MAX
                 {
                     u.int_in_range(1..=(usize::MAX - match_len))?

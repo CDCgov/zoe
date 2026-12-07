@@ -8,7 +8,7 @@ use crate::{
     alignment::{AlignOp, Alignment, AlignmentStates, NextCiglet, NextCigletMut},
     data::{
         arbitrary::{AlignmentStatesSpecs, ArbitrarySpecs, ByteSpecs, ClampAlignment, VecSpecs},
-        cigar::LenInAlignment,
+        cigar::CigarLengths,
     },
     prelude::Len,
 };
@@ -200,7 +200,7 @@ where
         let ref_range = if self.compatible_ref_range_and_states {
             // Validity: the number of bases consumed in the reference was
             // clamped above when compatible_ref_range_and_states is set
-            let len = states.ref_len_in_alignment();
+            let len = states.ref_residues_consumed();
             // Validity: subtraction will not overflow because we clamped len to
             // at most max_ref_range_end
             max_ref_range_start = max_ref_range_start.min(max_ref_range_end - len);
@@ -230,7 +230,7 @@ where
             // be mutated when generating query_range. Validity: the number of
             // residues consumed in the query was clamped above when
             // compatible_query_range_and_states is set.
-            let num_query_consumed_no_clipping = ciglets.query_len_in_alignment();
+            let num_query_consumed_no_clipping = ciglets.query_residues_consumed();
 
             // Decrease max_query_range_start as needed to ensure a random start
             // index can have an end index computed that does not exceed
@@ -270,7 +270,7 @@ where
 
         // Get the number of query residues consumed, including clipping
         let num_query_consumed = soft_clip_at_start_ciglet.as_ref().map_or(0, |c| c.inc)
-            + ciglets.query_len_in_alignment()
+            + ciglets.query_residues_consumed()
             + soft_clip_at_end_ciglet.as_ref().map_or(0, |c| c.inc);
 
         // Generate the reference length if it isn't fixed
@@ -281,7 +281,7 @@ where
             if self.compatible_ref_len_and_states {
                 // Validity: compatible_ref_len_and_states causes the states to
                 // have a clamped match_len
-                min_ref_len = min_ref_len.max(ciglets.ref_len_in_alignment());
+                min_ref_len = min_ref_len.max(ciglets.ref_residues_consumed());
             }
             if self.compatible_ref_len_and_range {
                 min_ref_len = min_ref_len.max(ref_range.end);
