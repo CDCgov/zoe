@@ -51,7 +51,7 @@ fn missing_header() {
 
     assert_eq!(
         reader.next().unwrap().unwrap_err().to_string(),
-        "The FASTA file must start with a '>' symbol!"
+        "Missing '>' symbol at header line beginning!"
     );
 
     // Ensure iterator terminates
@@ -117,7 +117,7 @@ fn invalid_char_header_first_record() {
 
     assert_eq!(
         reader.next().unwrap().unwrap_err().to_string(),
-        "FASTA records must start with the '>' symbol on a newline, and no other '>' symbols can occur in a header! See header: seq1>seq2"
+        "No instances of '>' can occur within the header, other than at the start of the line. See header: seq1>seq2"
     );
 
     // Ensure iterator terminates
@@ -146,7 +146,7 @@ fn invalid_char_header_second_record() {
     assert_eq!(record1.sequence, b"GADGSDHS");
     assert_eq!(
         reader.next().unwrap().unwrap_err().to_string(),
-        "FASTA records must start with the '>' symbol on a newline, and no other '>' symbols can occur in a header! See header: seq2>seq3"
+        "No instances of '>' can occur within the header, other than at the start of the line. See header: seq2>seq3"
     );
 
     // Ensure iterator terminates
@@ -160,7 +160,7 @@ fn invalid_char_header_second_record() {
 
     assert_eq!(
         reader.next().unwrap().unwrap_err().to_string(),
-        "FASTA records must start with the '>' symbol on a newline, and no other '>' symbols can occur in a header! See header: seq2>invalid"
+        "No instances of '>' can occur within the header, other than at the start of the line. See header: seq2>invalid"
     );
 
     // Ensure iterator terminates

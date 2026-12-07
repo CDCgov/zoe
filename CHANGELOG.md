@@ -28,6 +28,9 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 - pHMM traversal from alignments now uses `Alignment` to guide the traversal
   rather than `AlignmentStates` and start indices. Changed `score_from_path` to
   `Alignment::rescore_*_viterbi`
+- Switched `FastaReader` to return a typed error instead of `std::io::Error`.
+  The error type can be converted into `std::io::Error` with `Into::into` or the
+  `?` operator
 
 ### Fixed
 

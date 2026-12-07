@@ -9,10 +9,12 @@ use crate::data::{
     views::{AssocViewMutType, AssocViewType},
 };
 
+mod error;
 mod reader;
 mod std_traits;
 mod view_traits;
 
+pub use error::*;
 pub use reader::*;
 
 #[cfg(test)]

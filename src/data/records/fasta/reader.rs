@@ -2,7 +2,7 @@ use crate::{
     DEFAULT_SIMD_LANES,
     data::{
         err::ResultWithErrorContext,
-        fasta::Fasta,
+        fasta::{Fasta, FastaReaderError},
         records::reader_utils::{BufReadExtension, FusedBufReader},
     },
     search::{ByteSubstring, position_by_byte3},
@@ -87,15 +87,14 @@ impl<R: Read> FastaReader<R> {
         })
     }
 
-    fn get_error(msg: &str, header: Option<&str>) -> std::io::Error {
-        if let Some(header) = header {
-            std::io::Error::new(ErrorKind::InvalidData, format!("{msg} See header: {header}"))
-        } else {
-            std::io::Error::new(ErrorKind::InvalidData, msg)
-        }
-    }
-
-    fn consume_first_header_symbol(&mut self) -> std::io::Result<Option<()>> {
+    /// Parses the header symbol at the start of the file, skipping any empty
+    /// lines. If no non-empty lines are found, `None` is returned.
+    ///
+    /// ## Errors
+    ///
+    /// [`FastaReaderError::Io`] and [`FastaReaderError::MissingHeaderSymbol`]
+    /// may be returned.
+    fn consume_first_header_symbol(&mut self) -> Result<Option<()>, FastaReaderError> {
         let mut at_line_start = true;
 
         // Repeatedly fill the buffer, consuming any whitespace encountered.
@@ -148,7 +147,7 @@ impl<R: Read> FastaReader<R> {
         } else {
             // Skip the entire line that does not start with ">"
             self.reader.skip_until(b'\n')?;
-            Err(Self::get_error("The FASTA file must start with a '>' symbol!", None))
+            Err(FastaReaderError::MissingHeaderSymbol)
         }
     }
 }
@@ -178,7 +177,7 @@ impl FastaReader<File> {
 impl<R: Read> FastaReader<R> {
     /// A helper function for [`FastaReader::next`] that returns a [`Result`]
     /// rather than an [`Option`], to allow for a more readable implementation.
-    fn next_helper(&mut self) -> std::io::Result<Option<Fasta>> {
+    fn next_helper(&mut self) -> Result<Option<Fasta>, FastaReaderError> {
         if self.reader.is_at_eof() {
             return Ok(None);
         }
@@ -199,7 +198,7 @@ impl<R: Read> FastaReader<R> {
             };
             if marker != b'>' {
                 self.reader.skip_until(b'\n')?;
-                return Err(Self::get_error("Missing '>' symbol at header line beginning!", None));
+                return Err(FastaReaderError::MissingHeaderSymbol);
             }
             self.reader.consume(1);
             self.parse_header_symbol = false;
@@ -209,15 +208,12 @@ impl<R: Read> FastaReader<R> {
         let header = self.reader.read_line_owned(0)?;
         if header.is_empty() {
             self.parse_header_symbol = true;
-            return Err(Self::get_error("Missing FASTA header!", None));
+            return Err(FastaReaderError::MissingHeader);
         }
         let header = String::from_utf8_lossy_owned(header);
         if header.find_byte(b'>').is_some() {
             self.parse_header_symbol = true;
-            return Err(Self::get_error(
-                "FASTA records must start with the '>' symbol on a newline, and no other '>' symbols can occur in a header!",
-                Some(&header),
-            ));
+            return Err(FastaReaderError::HeaderSymbolInHeader(header));
         }
 
         let mut sequence = Vec::new();
@@ -238,10 +234,7 @@ impl<R: Read> FastaReader<R> {
                     }
 
                     self.reader.skip_until_with_prefix(b'>', b'\n')?;
-                    return Err(Self::get_error(
-                        "No instance of '>' can occur in the sequence!",
-                        Some(&header),
-                    ));
+                    return Err(FastaReaderError::HeaderSymbolInSequence(header));
                 }
 
                 sequence.extend_from_slice(&buf[..i]);
@@ -256,7 +249,7 @@ impl<R: Read> FastaReader<R> {
         }
 
         if sequence.is_empty() {
-            return Err(Self::get_error("Missing FASTA sequence!", Some(&header)));
+            return Err(FastaReaderError::MissingSequence(header));
         }
 
         Ok(Some(Fasta { header, sequence }))
@@ -264,7 +257,7 @@ impl<R: Read> FastaReader<R> {
 }
 
 impl<R: Read> Iterator for FastaReader<R> {
-    type Item = std::io::Result<Fasta>;
+    type Item = Result<Fasta, FastaReaderError>;
 
     fn next(&mut self) -> Option<Self::Item> {
         self.next_helper().transpose()
