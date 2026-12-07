@@ -73,7 +73,7 @@ pub struct SamReader<R, T = SamData>
 where
     R: Read,
     T: ParseSamFields, {
-    sam_reader: std::io::Lines<std::io::BufReader<R>>,
+    sam_reader: BufReader<R>,
     record:     PhantomData<T>,
 }
 
@@ -87,7 +87,7 @@ impl<R: Read> SamReader<R> {
     /// [`from_readable`]: SAMReader::from_readable
     pub fn new(inner: R) -> Self {
         SamReader {
-            sam_reader: std::io::BufReader::new(inner).lines(),
+            sam_reader: BufReader::new(inner),
             record:     PhantomData,
         }
     }
@@ -109,11 +109,11 @@ impl<R: Read> SamReader<R> {
     /// Will return `Err` if the input data is empty or an IO error occurs.
     pub fn from_bufreader(mut reader: BufReader<R>) -> std::io::Result<Self> {
         if reader.fill_buf()?.is_empty() {
-            return Err(IOError::new(ErrorKind::InvalidData, "No FASTQ data was found!"));
+            return Err(IOError::new(ErrorKind::InvalidData, "No SAM data was found!"));
         }
 
         Ok(SamReader {
-            sam_reader: reader.lines(),
+            sam_reader: reader,
             record:     PhantomData,
         })
     }
@@ -131,7 +131,7 @@ impl<R: Read, T: ParseSamFields> Iterator for SamReader<R, T> {
     type Item = std::io::Result<SamRow<T>>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let line = unwrap_or_return_some_err!(self.sam_reader.next()?);
+        let line = unwrap_or_return_some_err!(self.sam_reader.by_ref().lines().next()?);
 
         if line.starts_with('@') {
             Some(Ok(SamRow::Header(line)))
@@ -156,5 +156,116 @@ impl SamReader<File> {
         let path = path.as_ref();
         let file = File::open(path).with_path_context("Failed to open path", path)?;
         Ok(Self::from_readable(file).with_path_context("Failed to read data at path", path)?)
+    }
+}
+
+#[cfg(feature = "dev-sam-reader-stages")]
+impl<R: Read, T: ParseSamFields> SamReader<R, T> {
+    /// Returns an iterator over just the header lines of the SAM file, stopping
+    /// at the first data record.
+    ///
+    /// If the iterator is not fully consumed, then the full header will not be
+    /// read. If the header lines are not needed, use [`skip_header`] instead.
+    ///
+    /// [`skip_header`]: SamReader::skip_header
+    pub fn read_header(&mut self) -> SamHeaderReader<'_, R> {
+        SamHeaderReader {
+            reader: Some(&mut self.sam_reader),
+        }
+    }
+
+    /// Skips any header lines at the beginning of the iterator, stopping at the
+    /// first data record.
+    ///
+    /// If the header lines must be read, use [`read_header`] instead.
+    ///
+    /// ## Errors
+    ///
+    /// Any IO errors while reading the file are propagated.
+    ///
+    /// [`read_header`]: SamReader::read_header
+    pub fn skip_header(&mut self) -> std::io::Result<()> {
+        use crate::iter_utils::ProcessResultsExt;
+
+        let header = self.read_header();
+        header.process_results(|iter| iter.last())?;
+        Ok(())
+    }
+
+    /// Returns an iterator over the data records of the SAM file, erroring if
+    /// any header lines are encountered.
+    ///
+    /// This should typically be called after handling the header with
+    /// [`read_header`] or [`skip_header`].
+    ///
+    /// [`read_header`]: SamReader::read_header
+    /// [`skip_header`]: SamReader::skip_header
+    pub fn read_data(self) -> SamDataReader<R, T> {
+        SamDataReader {
+            sam_reader: self.sam_reader,
+            record:     self.record,
+        }
+    }
+}
+
+/// An iterator over the header lines of a SAM file, stopping when the first
+/// data record is encountered.
+#[cfg(feature = "dev-sam-reader-stages")]
+pub struct SamHeaderReader<'a, R: Read> {
+    reader: Option<&'a mut BufReader<R>>,
+}
+
+#[cfg(feature = "dev-sam-reader-stages")]
+impl<R: Read> Iterator for SamHeaderReader<'_, R> {
+    type Item = std::io::Result<String>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        use crate::data::records::reader_utils::BufReadExtension;
+
+        let reader = self.reader.as_mut()?;
+        let buffer = match reader.retrying_fill_buf() {
+            Ok(buffer) => buffer,
+            Err(err) => {
+                self.reader = None;
+                return Some(Err(err));
+            }
+        };
+
+        if buffer.starts_with(b"@") {
+            // This will always return Some
+            reader.lines().next()
+        } else {
+            self.reader = None;
+            None
+        }
+    }
+}
+
+/// An iterator over the data records of a SAM file, erroring if a header line
+/// is encountered.
+#[cfg(feature = "dev-sam-reader-stages")]
+pub struct SamDataReader<R, T = SamData>
+where
+    R: Read,
+    T: ParseSamFields, {
+    sam_reader: BufReader<R>,
+    record:     PhantomData<T>,
+}
+
+#[cfg(feature = "dev-sam-reader-stages")]
+impl<R: Read, T: ParseSamFields> Iterator for SamDataReader<R, T> {
+    type Item = std::io::Result<T>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let line = unwrap_or_return_some_err!(self.sam_reader.by_ref().lines().next()?);
+
+        if line.starts_with('@') {
+            Some(Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "Found an unexpected SAM header line starting with '@'",
+            )))
+        } else {
+            Some(T::parse(&line))
+        }
     }
 }
