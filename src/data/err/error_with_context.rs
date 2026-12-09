@@ -293,7 +293,7 @@ pub trait WithErrorContext {
     /// Wraps the error in an [`ErrorWithContext`] by adding path context.
     ///
     /// The context will be formatted as `msg: 'path'`.
-    fn with_path_context(self, msg: impl ErrorContext, file: impl AsRef<Path>) -> ErrorWithContext;
+    fn with_path_context(self, msg: impl ErrorContext, path: impl AsRef<Path>) -> ErrorWithContext;
 }
 
 impl<E: Error + Send + Sync + 'static> WithErrorContext for E {
@@ -320,10 +320,10 @@ impl<E: Error + Send + Sync + 'static> WithErrorContext for E {
     }
 
     // Do not inline, since this is cold code
-    fn with_path_context(self, msg: impl ErrorContext, file: impl AsRef<Path>) -> ErrorWithContext {
+    fn with_path_context(self, msg: impl ErrorContext, path: impl AsRef<Path>) -> ErrorWithContext {
         Self::with_context(
             self,
-            format!("{msg}: '{path}'", msg = msg.to_display(), path = file.as_ref().display()),
+            format!("{msg}: '{path}'", msg = msg.to_display(), path = path.as_ref().display()),
         )
     }
 }
@@ -404,7 +404,7 @@ pub trait ResultWithErrorContext {
     /// ## Errors
     ///
     /// Propagates errors in `self`, with the added context.
-    fn with_path_context(self, msg: impl ErrorContext, file: impl AsRef<Path>) -> Result<Self::Ok, ErrorWithContext>;
+    fn with_path_context(self, msg: impl ErrorContext, path: impl AsRef<Path>) -> Result<Self::Ok, ErrorWithContext>;
 }
 
 impl<Ok, E: WithErrorContext> ResultWithErrorContext for Result<Ok, E> {
@@ -427,10 +427,10 @@ impl<Ok, E: WithErrorContext> ResultWithErrorContext for Result<Ok, E> {
     }
 
     #[inline]
-    fn with_path_context(self, msg: impl ErrorContext, file: impl AsRef<Path>) -> Result<Ok, ErrorWithContext> {
+    fn with_path_context(self, msg: impl ErrorContext, path: impl AsRef<Path>) -> Result<Ok, ErrorWithContext> {
         self.map_err(|e| {
             cold_path();
-            e.with_path_context(msg, file)
+            e.with_path_context(msg, path)
         })
     }
 }
