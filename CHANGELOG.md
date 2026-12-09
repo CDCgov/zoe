@@ -31,6 +31,7 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 - Fixed a bug with the user-specified generic record type getting ignored in
   `SamReader`
 - Improved error message formatting in `SamOptRaw::get` and `SamOptRawView::get`
+- Reverted sampler functions/methods to taking `&mut Rng` instead of owned Rng
 
 ### Removed
 

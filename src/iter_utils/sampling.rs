@@ -86,9 +86,9 @@ use std::{
 
 /// An iterator that efficiently downsampler from another iterator using *Method
 /// D*.
-pub struct SkipSampler<I, R> {
+pub struct SkipSampler<'a, I, R> {
     iterator:             I,
-    rng:                  R,
+    rng:                  &'a mut R,
     remaining_samples:    usize,
     remaining_population: usize,
     use_method_a:         bool,
@@ -98,7 +98,7 @@ pub struct SkipSampler<I, R> {
     threshold:            usize,
 }
 
-impl<I: Iterator, R: Rng> SkipSampler<I, R> {
+impl<'a, I: Iterator, R: Rng> SkipSampler<'a, I, R> {
     const ALPHAINV: usize = 13;
 
     /// Creates a new [`SkipSampler`] iterator that wraps and randomly
@@ -111,7 +111,7 @@ impl<I: Iterator, R: Rng> SkipSampler<I, R> {
     /// ## Errors
     ///
     /// The sample target size must be no larger than the total population.
-    pub fn new(iterator: I, target: usize, total_items: usize, mut rng: R) -> Result<Self, InsufficientLenError<I>> {
+    pub fn new(iterator: I, target: usize, total_items: usize, rng: &'a mut R) -> Result<Self, InsufficientLenError<I>> {
         if target > total_items {
             return Err(InsufficientLenError {
                 requested: target,
@@ -255,7 +255,7 @@ impl<I: Iterator, R: Rng> SkipSampler<I, R> {
     }
 }
 
-impl<I: Iterator, R: Rng> Iterator for SkipSampler<I, R> {
+impl<I: Iterator, R: Rng> Iterator for SkipSampler<'_, I, R> {
     type Item = I::Item;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -282,13 +282,13 @@ impl<I: Iterator, R: Rng> Iterator for SkipSampler<I, R> {
 }
 
 /// An iterator providing sampling using the Bernoulli method.
-pub struct BernoulliSampler<I, R> {
+pub struct BernoulliSampler<'a, I, R> {
     iterator: I,
     prob:     f32,
-    rng:      R,
+    rng:      &'a mut R,
 }
 
-impl<I, R> Iterator for BernoulliSampler<I, R>
+impl<I, R> Iterator for BernoulliSampler<'_, I, R>
 where
     I: Iterator,
     R: Rng,
@@ -317,7 +317,7 @@ where
 /// known, consider using [`downsample_known_size`].
 ///
 /// [`downsample_known_size`]: DownsampleKnownSize::downsample_known_size
-pub fn downsample_reservoir<I, T, R>(iter: I, mut rng: R, target: usize) -> Vec<T>
+pub fn downsample_reservoir<I, T, R>(iter: I, rng: &mut R, target: usize) -> Vec<T>
 where
     I: Iterator<Item = T>,
     R: Rng, {
@@ -338,7 +338,7 @@ where
         // s=0 case, finished skipping, make swap
         else if s == 0 {
             // Insert into a random position in reservoir
-            if let Some(slot) = reservoir.choose_mut(&mut rng) {
+            if let Some(slot) = reservoir.choose_mut(rng) {
                 *slot = sample;
             }
 
@@ -362,7 +362,7 @@ pub trait DownsampleBernoulli: Iterator + Sized {
     /// Downsamples the iterator using the Bernoulli method (keeping each item
     /// with probability `prob`).
     #[inline]
-    fn downsample_bernoulli<R>(self, prob: f32, rng: R) -> BernoulliSampler<Self, R> {
+    fn downsample_bernoulli<R>(self, prob: f32, rng: &mut R) -> BernoulliSampler<'_, Self, R> {
         BernoulliSampler {
             iterator: self,
             prob,
@@ -385,7 +385,9 @@ pub trait DownsampleKnownSize: ExactSizeIterator + Sized {
     /// ## Errors
     ///
     /// The sample target size must be no larger than the total population.
-    fn downsample_known_size<R>(self, rng: R, target: usize) -> Result<SkipSampler<Self, R>, InsufficientLenError<Self>>
+    fn downsample_known_size<R>(
+        self, rng: &mut R, target: usize,
+    ) -> Result<SkipSampler<'_, Self, R>, InsufficientLenError<Self>>
     where
         R: Rng;
 }
@@ -395,7 +397,7 @@ where
     I: ExactSizeIterator,
 {
     #[inline]
-    fn downsample_known_size<R>(self, rng: R, target: usize) -> Result<SkipSampler<I, R>, InsufficientLenError<I>>
+    fn downsample_known_size<R>(self, rng: &mut R, target: usize) -> Result<SkipSampler<'_, I, R>, InsufficientLenError<I>>
     where
         R: Rng, {
         let total_items = self.len();
