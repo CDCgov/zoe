@@ -152,6 +152,36 @@ where
         }
         b"ACGTN"[max_idx]
     }
+
+    /// Adds the other IUPAC counts and weights to N.
+    #[inline]
+    pub fn set_other_iupac_as_n(&mut self) {
+        self.counts[4] += self.counts[6];
+        self.weights[4] += self.weights[6];
+
+        self.counts[6] = T::ZERO;
+        self.weights[6] = T::ZERO;
+    }
+
+    /// Iterate on `ACGTN` bases, [`CountWeight`]
+    #[inline]
+    pub fn acgtn_iter(&self) -> impl ExactSizeIterator<Item = (u8, CountWeight<T>)> + DoubleEndedIterator {
+        b"ACGTN"
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(idx, b)| (b, CountWeight(self.counts[idx], self.weights[idx])))
+    }
+
+    /// Iterate on `ACGTN-` bases, and [`CountWeight`]
+    #[inline]
+    pub fn acgtn_gap_iter(&self) -> impl ExactSizeIterator<Item = (u8, CountWeight<T>)> + DoubleEndedIterator {
+        b"ACGTN-"
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(idx, b)| (b, CountWeight(self.counts[idx], self.weights[idx])))
+    }
 }
 
 impl<T: Uint> Default for NucleotideCountWeight<T> {
