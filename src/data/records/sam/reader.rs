@@ -128,7 +128,7 @@ impl<R: Read> SamReader<R> {
 }
 
 impl<R: Read, T: ParseSamFields> Iterator for SamReader<R, T> {
-    type Item = std::io::Result<SamRow>;
+    type Item = std::io::Result<SamRow<T>>;
 
     fn next(&mut self) -> Option<Self::Item> {
         let line = unwrap_or_return_some_err!(self.sam_reader.next()?);
@@ -136,7 +136,7 @@ impl<R: Read, T: ParseSamFields> Iterator for SamReader<R, T> {
         if line.starts_with('@') {
             Some(Ok(SamRow::Header(line)))
         } else {
-            Some(SamData::parse(&line).map(SamRow::Data))
+            Some(T::parse(&line).map(SamRow::Data))
         }
     }
 }

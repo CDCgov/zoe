@@ -24,6 +24,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Fixed
 
+- Fixed a bug with the user-specified generic record type getting ignored in
+  `SamReader`
 - Improved error message formatting in `SamOptRaw::get` and `SamOptRawView::get`
 
 ### Removed
