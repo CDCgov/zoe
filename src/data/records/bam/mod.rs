@@ -2,7 +2,8 @@
 //! [SAM](https://samtools.github.io/hts-specs/SAMv1.pdf) data.
 //!
 //! This module provides [`BamWriter`] for writing records implementing
-//! [`EncodeBamFields`] to a BAM output stream.
+//! [`EncodeBamFields`] to a BAM output stream, and [`encode_record`]
+//! for encoding individual records.
 //!
 //! Output is BGZF-wrapped BAM with the EOF marker. Compression is controlled by
 //! the writer: the default [`BamWriter`] uses stored-DEFLATE, and downstream
@@ -14,11 +15,14 @@
 //!
 //! [`BamWriter`]: crate::data::bam::writer::BamWriter
 //! [`BlockCompressor`]: crate::data::records::bam::writer::BlockCompressor
+//! [`encode_record`]: crate::data::bam::encoder::encode_record
 
 mod encoder;
 pub mod error;
 mod get_bam_fields;
-pub mod header;
+mod header;
 pub mod writer;
 
+pub use encoder::encode_record;
 pub use get_bam_fields::*;
+pub use header::BamHeaderInfo;

@@ -26,6 +26,21 @@ mod fields;
 /// Maximum operation length that fits in BAM's 28-bit CIGAR increment field.
 const MAX_CIGAR_INC: u32 = 0x0FFF_FFFF;
 
+/// Encodes one record as an uncompressed BAM alignment block.
+///
+/// The returned bytes include the block-size prefix but not a BAM header or
+/// BGZF compression. `header` must have the same reference order as the BAM
+/// header written to the output stream.
+///
+/// ## Errors
+///
+/// Returns a record error if `record` cannot be represented in BAM.
+pub fn encode_record(header: &BamHeaderInfo, record: impl EncodeBamFields) -> Result<Vec<u8>, BamError> {
+    let qname = record.qname().map(AsRef::as_ref);
+    let prepared = PreparedBamRecord::new(header, &record).map_err(|source| BamError::record(qname, source))?;
+    prepared.encode().map_err(|source| BamError::record(qname, source))
+}
+
 /// Fully prepared BAM alignment record ready for binary serialization.
 pub(super) struct PreparedBamRecord {
     /// BAM reference ID for `RNAME`, or `-1` for the SAM sentinel `*`.
@@ -186,7 +201,7 @@ impl PreparedBamRecord {
     ///
     /// Returns an error if the total block size overflows BAM's representable
     /// limits.
-    pub(super) fn encode(&self, qname: Option<&str>) -> Result<Vec<u8>, BamError> {
+    pub(super) fn encode(&self) -> Result<Vec<u8>, BamRecordError> {
         /// Placeholder mate reference ID written because *Zoe* does not
         /// currently preserve SAM `RNEXT`.
         const RNEXT: i32 = -1;
@@ -203,14 +218,9 @@ impl PreparedBamRecord {
             .cigar_field
             .len()
             .checked_mul(std::mem::size_of::<u32>())
-            .ok_or_else(|| {
-                BamError::record(
-                    qname,
-                    BamEncodingError::SizeOverflow {
-                        field:  "BAM CIGAR",
-                        target: NumberSizeTarget::MaxInclusive(usize::MAX as u64),
-                    },
-                )
+            .ok_or_else(|| BamEncodingError::SizeOverflow {
+                field:  "BAM CIGAR",
+                target: NumberSizeTarget::MaxInclusive(usize::MAX as u64),
             })?;
         let block_size = bam_block_size(&[
             BAM_RECORD_CORE_SIZE,
@@ -219,41 +229,27 @@ impl PreparedBamRecord {
             self.seq.len(),
             self.qual.len(),
             self.aux.len(),
-        ])
-        .map_err(|source| BamError::record(qname, source))?;
+        ])?;
 
-        let block_size_u32 = u32::try_from(block_size).map_err(|_| {
-            BamError::record(
-                qname,
-                BamEncodingError::SizeOverflow {
-                    field:  "BAM block",
-                    target: NumberSizeTarget::MaxInclusive(u64::from(u32::MAX)),
-                },
-            )
+        let block_size_u32 = u32::try_from(block_size).map_err(|_| BamEncodingError::SizeOverflow {
+            field:  "BAM block",
+            target: NumberSizeTarget::MaxInclusive(u64::from(u32::MAX)),
         })?;
-        let capacity = block_size.checked_add(4).ok_or_else(|| {
-            BamError::record(
-                qname,
-                BamEncodingError::SizeOverflow {
-                    field:  "BAM block buffer",
-                    target: NumberSizeTarget::MaxInclusive(usize::MAX as u64),
-                },
-            )
+        let capacity = block_size.checked_add(4).ok_or_else(|| BamEncodingError::SizeOverflow {
+            field:  "BAM block buffer",
+            target: NumberSizeTarget::MaxInclusive(usize::MAX as u64),
         })?;
         let mut buf = Vec::with_capacity(capacity);
 
         buf.extend_from_slice(&block_size_u32.to_le_bytes());
         buf.extend_from_slice(&self.ref_id.to_le_bytes());
         buf.extend_from_slice(&self.pos0.to_le_bytes());
-        buf.push(u8::try_from(self.read_name.len()).map_err(|_| {
-            BamError::record(
-                qname,
-                BamEncodingError::SizeOverflow {
-                    field:  "QNAME length",
-                    target: NumberSizeTarget::MaxInclusive(u64::from(u8::MAX)),
-                },
-            )
-        })?);
+        buf.push(
+            u8::try_from(self.read_name.len()).map_err(|_| BamEncodingError::SizeOverflow {
+                field:  "QNAME length",
+                target: NumberSizeTarget::MaxInclusive(u64::from(u8::MAX)),
+            })?,
+        );
         buf.push(self.mapq);
         buf.extend_from_slice(&self.bin.to_le_bytes());
         buf.extend_from_slice(&self.n_cigar_op.to_le_bytes());

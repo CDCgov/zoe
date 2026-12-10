@@ -279,7 +279,7 @@ impl<W: Write, C: BlockCompressor> BamWriter<W, C> {
             return Err(BamError::record(qname, BamRecordError::UnsortedRecord));
         }
 
-        let encoded_record = prepared_record.encode(qname)?;
+        let encoded_record = prepared_record.encode().map_err(|source| BamError::record(qname, source))?;
 
         // This uses take instead of as_mut to prevent double mutable borrow
         let mut bgzf = self.bgzf.take().ok_or(BamError::WriterFinalized)?;
