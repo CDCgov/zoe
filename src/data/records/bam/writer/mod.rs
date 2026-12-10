@@ -9,7 +9,7 @@ use crate::data::{
         EncodeBamFields,
         encoder::PreparedBamRecord,
         error::{BamError, BamRecordError},
-        header::Header,
+        header::BamHeaderInfo,
         writer::{bai::BaiWriter, bgzf::BgzfWriter},
     },
     err::ResultWithErrorContext,
@@ -109,7 +109,7 @@ pub struct BamWriter<W: Write = File, C: BlockCompressor = NoCompression> {
     /// BGZF output stream receiving BAM bytes.
     bgzf:        Option<BgzfWriter<W, C>>,
     /// Accumulated header lines and parsed reference dictionary.
-    header:      Header,
+    header:      BamHeaderInfo,
     /// Whether the BAM header has already been serialized to `bgzf`.
     header_done: bool,
     /// Optional companion BAI index writer.
@@ -153,7 +153,7 @@ impl<W: Write> BamWriter<W, NoCompression> {
         BamWriter {
             bam_path:    None,
             bgzf:        Some(BgzfWriter::new(writer)),
-            header:      Header::default(),
+            header:      BamHeaderInfo::default(),
             header_done: false,
             bai:         None,
         }

@@ -18,7 +18,7 @@
 mod encoder;
 pub mod error;
 mod get_bam_fields;
-mod header;
+pub mod header;
 pub mod writer;
 
 pub use get_bam_fields::*;

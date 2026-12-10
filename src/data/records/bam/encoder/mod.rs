@@ -13,7 +13,7 @@ use crate::data::{
             fields::{encode_aux_fields, encode_cigar, encode_qual, encode_read_name, encode_seq},
         },
         error::{BamEncodingError, BamError, BamRecordError, NumberSizeTarget},
-        header::Header,
+        header::BamHeaderInfo,
     },
     cigar::ToCigletIterator,
     sam::{Flag, is_missing_sam_field},
@@ -68,7 +68,7 @@ impl PreparedBamRecord {
     /// CIGAR or auxiliary fields cannot be parsed, if an option field contains
     /// the reserved long CIGAR `CG` tag, or if any encoded field would overflow
     /// BAM's size limits.
-    pub(super) fn new(header: &Header, data: impl EncodeBamFields) -> Result<Self, BamRecordError> {
+    pub(super) fn new(header: &BamHeaderInfo, data: impl EncodeBamFields) -> Result<Self, BamRecordError> {
         /// The maximum inclusive position allowed by the SAM file format.
         const MAX_SAM_POS: usize = i32::MAX as usize;
 

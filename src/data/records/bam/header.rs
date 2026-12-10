@@ -9,12 +9,13 @@ use std::{
 /// Parsed [SAM](https://en.wikipedia.org/wiki/SAM_(file_format)) header needed
 /// to write a [BAM](https://en.wikipedia.org/wiki/Binary_Alignment_Map) header.
 ///
-/// All lines are preserved are normalized for the BAM header block and `@SQ`
-/// lines are parsed into reference metadata for record encoding. Each `@SQ`
-/// line must provide a unique `SN` value and a positive signed-32-bit `LN`
-/// value.
+/// `@SQ` lines are parsed into reference metadata for record encoding. Each
+/// `@SQ` line must provide a unique `SN` value and a positive signed-32-bit
+/// `LN` value. Reference IDs are zero-based and follow the order of `@SQ`
+/// lines. Record encoding must use the same reference order as the output BAM
+/// header.
 #[derive(Default)]
-pub(super) struct Header {
+pub struct BamHeaderInfo {
     /// Stored header lines, preserved as SAM text for BAM serialization.
     raw_lines: Vec<String>,
     /// Parsed reference records in BAM reference-ID order.
@@ -23,14 +24,19 @@ pub(super) struct Header {
     ref_to_id: HashMap<String, i32>,
 }
 
-impl Header {
+impl BamHeaderInfo {
     /// Parses and stores one SAM header line.
     ///
     /// Trailing line terminators are removed and embedded NUL bytes or line
     /// terminators are rejected. Non-`@SQ` lines are otherwise stored without
     /// semantic validation. `@SQ` lines are parsed into the BAM reference
     /// dictionary and validated.
-    pub(super) fn push_header_line(&mut self, header_line: &str) -> Result<(), BamHeaderError> {
+    ///
+    /// ## Errors
+    ///
+    /// Returns an error for embedded NULs or line terminators, invalid or
+    /// duplicate `@SQ` entries, or too many references.
+    pub fn push_header_line(&mut self, header_line: &str) -> Result<(), BamHeaderError> {
         let header_line = header_line.trim_end_matches(['\n', '\r']);
         if header_line.bytes().any(|byte| matches!(byte, b'\0' | b'\r' | b'\n')) {
             return Err(BamEncodingError::other("Header line contains an embedded NUL or line terminator").into());
@@ -45,14 +51,14 @@ impl Header {
 
             let ref_info = parse_sq_line(header_line)?;
 
-            if self.refs.len() >= i32::MAX as usize {
-                return Err(BamEncodingError::SizeOverflow {
-                    field:  "Number of references",
-                    target: NumberSizeTarget::MaxExclusive(1 << 31),
-                }
-                .into());
-            }
-            let idx = i32::try_from(self.refs.len()).expect("size checked");
+            let idx =
+                i32::try_from(self.refs.len())
+                    .ok()
+                    .filter(|&idx| idx < i32::MAX)
+                    .ok_or(BamEncodingError::SizeOverflow {
+                        field:  "Number of references",
+                        target: NumberSizeTarget::MaxExclusive(1 << 31),
+                    })?;
 
             match self.ref_to_id.entry(ref_info.name.clone()) {
                 Entry::Occupied(_) => {
@@ -71,9 +77,13 @@ impl Header {
 
     /// Returns the BAM reference ID associated with a SAM reference name.
     ///
-    /// The SAM sentinel `*` (or `None`) is translated to BAM's `-1` unmapped
-    /// reference ID. An empty `rname` returns an error.
-    pub(super) fn get_ref_id(&self, mut rname: Option<&str>) -> Result<i32, BamRecordError> {
+    /// IDs are zero-based in `@SQ` line order. The SAM sentinel `*` (or `None`)
+    /// is translated to BAM's `-1` unmapped reference ID.
+    ///
+    /// ## Errors
+    ///
+    /// Returns an error if `rname` is empty or not in the reference dictionary.
+    pub fn get_ref_id(&self, mut rname: Option<&str>) -> Result<i32, BamRecordError> {
         rname = rname.filter(|&rname| rname != "*");
 
         let Some(rname) = rname else {
