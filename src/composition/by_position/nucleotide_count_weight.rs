@@ -98,6 +98,14 @@ where
         CountWeight(self.counts[7], self.weights[7])
     }
 
+    /// Gets the [`CountWeight`] for the mapped base, ignoring case.
+    #[inline]
+    #[must_use]
+    pub fn get(&self, base: u8) -> CountWeight<T> {
+        let idx = DNA_COUNT_PROFILE_MAP[base] as usize;
+        CountWeight(self.counts[idx], self.weights[idx])
+    }
+
     /// Gets the total count of the bases A, C, G, and T/U (excludes weights).
     #[inline]
     #[must_use]
