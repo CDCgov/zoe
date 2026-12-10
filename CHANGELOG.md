@@ -6,6 +6,10 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ## [0.0.38] - TBD
 
+### Added
+
+- Added `Alignment::map_score`
+
 ### Changed
 
 - Alignment methods `get_aligned_seqs`, `get_aligned_iter`, and

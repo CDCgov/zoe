@@ -253,6 +253,18 @@ impl<T> Alignment<T> {
     pub fn is_unmapped(&self) -> bool {
         self.ref_range.is_empty()
     }
+
+    /// Maps the score field of the [`Alignment`] via a closure.
+    pub fn map_score<U>(self, f: impl FnOnce(T) -> U) -> Alignment<U> {
+        Alignment {
+            score:       f(self.score),
+            ref_range:   self.ref_range,
+            query_range: self.query_range,
+            states:      self.states,
+            ref_len:     self.ref_len,
+            query_len:   self.query_len,
+        }
+    }
 }
 
 impl<T: Copy> Alignment<T> {
