@@ -636,6 +636,40 @@ fn maybe_stop_codon() {
 }
 
 #[test]
+fn merge_canonical() {
+    for (residue, possibilities) in ambig_residues() {
+        if residue.is_ascii_uppercase() && residue != b'U' {
+            assert_eq!(residue, DnaDisambiguation::merge(possibilities.iter().copied()).unwrap());
+        }
+    }
+}
+
+#[test]
+fn merge_two() {
+    for &base1 in DNA_IUPAC {
+        for &base2 in DNA_IUPAC {
+            let merged = DnaDisambiguation::merge([base1, base2]).unwrap();
+            assert_eq!(
+                DnaDisambiguation::maybe_a(merged),
+                DnaDisambiguation::maybe_a(base1) | DnaDisambiguation::maybe_a(base2)
+            );
+            assert_eq!(
+                DnaDisambiguation::maybe_c(merged),
+                DnaDisambiguation::maybe_c(base1) | DnaDisambiguation::maybe_c(base2)
+            );
+            assert_eq!(
+                DnaDisambiguation::maybe_g(merged),
+                DnaDisambiguation::maybe_g(base1) | DnaDisambiguation::maybe_g(base2)
+            );
+            assert_eq!(
+                DnaDisambiguation::maybe_t(merged),
+                DnaDisambiguation::maybe_t(base1) | DnaDisambiguation::maybe_t(base2)
+            );
+        }
+    }
+}
+
+#[test]
 #[allow(clippy::reversed_empty_ranges)]
 #[should_panic(expected = "Attempted to map to a range of a different length!")]
 fn test_singleton_with_empty() {

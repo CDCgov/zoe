@@ -11,6 +11,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 - Added `Alignment::map_score`
 - Added `bam::encode_record` and exposed `bam::writer::BgzfWriter` and
   `bam::BamHeaderInfo::write_to` for custom BAM-writing workflows
+- Added `DnaDisambiguation::merge` and `DnaDisambiguation::merge_unchecked` for
+  returning the proper IUPAC code to represent a given set of bases
 
 ### Changed
 

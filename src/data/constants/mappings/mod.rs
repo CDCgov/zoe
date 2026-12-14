@@ -11,12 +11,12 @@ pub(crate) mod dna;
 pub(crate) mod gc;
 mod validator;
 
-#[cfg(test)]
-mod test;
-
 pub use aa::*;
 pub use byte_index::*;
 pub use disambiguation::*;
 pub use dna::*;
 pub use gc::*;
 pub use validator::*;
+
+#[cfg(test)]
+mod test;
