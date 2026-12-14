@@ -100,9 +100,19 @@ impl BamHeaderInfo {
             .ok_or_else(|| BamRecordError::ReferenceNotFound { name: rname.to_string() })
     }
 
-    /// Serializes the BAM header text and reference dictionary from a
-    /// [`BamHeaderInfo`].
-    pub(super) fn write_to<W: Write>(&self, writer: &mut W) -> Result<(), BamError> {
+    /// Writes the uncompressed BAM header text and reference dictionary.
+    ///
+    /// Write this header before any records, using the same reference
+    /// dictionary to encode them. For BGZF-wrapped BAM output, pass a
+    /// [`BgzfWriter`].
+    ///
+    /// ## Errors
+    ///
+    /// Returns an error if the header exceeds BAM's size limits or writing
+    /// fails. An error may leave a partially written header.
+    ///
+    /// [`BgzfWriter`]: crate::data::records::bam::writer::BgzfWriter
+    pub fn write_to<W: Write>(&self, writer: &mut W) -> Result<(), BamError> {
         /// BAM magic string.
         const BAM_MAGIC: &[u8; 4] = b"BAM\x01";
 
@@ -120,22 +130,20 @@ impl BamHeaderInfo {
                 })
             })
         })?;
-        if header_text_len >= (1usize << 31) {
-            return Err(BamHeaderError::from(BamEncodingError::SizeOverflow {
+
+        let l_text = i32::try_from(header_text_len).map_err(|_| {
+            BamHeaderError::from(BamEncodingError::SizeOverflow {
                 field:  "Header text length",
                 target: NumberSizeTarget::MaxExclusive(1 << 31),
             })
-            .into());
-        }
-        let l_text = u32::try_from(header_text_len).expect("size checked");
-        if self.refs.len() >= (1usize << 31) {
-            return Err(BamHeaderError::from(BamEncodingError::SizeOverflow {
+        })?;
+        
+        let n_ref = i32::try_from(self.refs.len()).map_err(|_| {
+            BamHeaderError::from(BamEncodingError::SizeOverflow {
                 field:  "Number of references",
                 target: NumberSizeTarget::MaxExclusive(1 << 31),
             })
-            .into());
-        }
-        let n_ref = u32::try_from(self.refs.len()).expect("size checked");
+        })?;
 
         writer.write_all(BAM_MAGIC)?;
         writer.write_all(&l_text.to_le_bytes())?;

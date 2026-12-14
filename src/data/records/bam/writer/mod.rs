@@ -10,7 +10,7 @@ use crate::data::{
         encoder::PreparedBamRecord,
         error::{BamError, BamRecordError},
         header::BamHeaderInfo,
-        writer::{bai::BaiWriter, bgzf::BgzfWriter},
+        writer::bai::BaiWriter,
     },
     err::ResultWithErrorContext,
 };
@@ -23,7 +23,7 @@ use std::{
 mod bai;
 mod bgzf;
 
-pub use bgzf::{BlockCompressor, NoCompression};
+pub use bgzf::{BgzfWriter, BlockCompressor, NoCompression};
 
 /// Streaming writer for BAM records backed by a BGZF output stream.
 ///

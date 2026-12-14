@@ -9,8 +9,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 ### Added
 
 - Added `Alignment::map_score`
-- Added `bam::encoder::encode_record` to encode individual uncompressed BAM
-  alignment blocks
+- Added `bam::encode_record` and exposed `bam::writer::BgzfWriter` and
+  `bam::BamHeaderInfo::write_to` for custom BAM-writing workflows
 
 ### Changed
 
