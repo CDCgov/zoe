@@ -33,9 +33,10 @@ fn main() -> Result<(), BamError> {
     }
 
     // Create the `BamWriter` with a custom compression backend and BAI enabled.
-    let mut bam_writer = BamWriter::from_path(bam_path, &bam_header)?
-        .with_compressor(CustomCompressor)?
-        .with_bai(bai_path)?;
+    let mut bam_writer = BamWriter::configure(&bam_header)
+        .with_compressor(CustomCompressor)
+        .with_bai(bai_path)
+        .open_path(bam_path)?;
     for record in &sam_records {
         bam_writer.write_record(record)?;
     }

@@ -12,11 +12,11 @@ use std::{
 /// `@SQ` lines are parsed into reference metadata for record encoding. Each
 /// `@SQ` line must provide a unique `SN` value and a positive signed-32-bit
 /// `LN` value. Reference IDs are zero-based and follow the order of `@SQ`
-/// lines. Pass a reference to this header when encoding records and creating a
-/// [`BamWriter`]. If writing separately encoded records, use the writer header
-/// used to encode.
+/// lines. Pass this header to [`configure`] and when encoding records. The
+/// header used to encode records must be the same as the header passed to
+/// `configure`.
 ///
-/// [`BamWriter`]: crate::data::records::bam::writer::BamWriter
+/// [`configure`]: crate::data::records::bam::writer::BamWriter::configure
 #[derive(Default)]
 pub struct BamHeaderInfo {
     /// Stored header lines, preserved as SAM text for BAM serialization.

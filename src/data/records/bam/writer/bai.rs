@@ -80,9 +80,6 @@ impl BaiWriter {
     }
 
     /// Pre-allocates the index based on the number of references.
-    ///
-    /// This is called immediately after writing the header, before any records
-    /// are written.
     pub(super) fn initialize_index(&mut self, n_ref: usize) {
         self.index.references = (0..n_ref).map(|_| ReferenceIndex::default()).collect();
         self.index.n_no_coord = 0;
