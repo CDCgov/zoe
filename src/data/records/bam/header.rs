@@ -12,8 +12,11 @@ use std::{
 /// `@SQ` lines are parsed into reference metadata for record encoding. Each
 /// `@SQ` line must provide a unique `SN` value and a positive signed-32-bit
 /// `LN` value. Reference IDs are zero-based and follow the order of `@SQ`
-/// lines. Record encoding must use the same reference order as the output BAM
-/// header.
+/// lines. Pass a reference to this header when encoding records and creating a
+/// [`BamWriter`]. If writing separately encoded records, use a writer header
+/// with the same reference dictionary.
+///
+/// [`BamWriter`]: crate::data::records::bam::writer::BamWriter
 #[derive(Default)]
 pub struct BamHeaderInfo {
     /// Stored header lines, preserved as SAM text for BAM serialization.
@@ -83,7 +86,7 @@ impl BamHeaderInfo {
     /// ## Errors
     ///
     /// Returns an error if `rname` is empty or not in the reference dictionary.
-    pub fn get_ref_id(&self, mut rname: Option<&str>) -> Result<i32, BamRecordError> {
+    pub(super) fn get_ref_id(&self, mut rname: Option<&str>) -> Result<i32, BamRecordError> {
         rname = rname.filter(|&rname| rname != "*");
 
         let Some(rname) = rname else {
@@ -103,16 +106,14 @@ impl BamHeaderInfo {
     /// Writes the uncompressed BAM header text and reference dictionary.
     ///
     /// Write this header before any records, using the same reference
-    /// dictionary to encode them. For BGZF-wrapped BAM output, pass a
-    /// [`BgzfWriter`].
+    /// dictionary to encode them.
     ///
     /// ## Errors
     ///
     /// Returns an error if the header exceeds BAM's size limits or writing
     /// fails. An error may leave a partially written header.
     ///
-    /// [`BgzfWriter`]: crate::data::records::bam::writer::BgzfWriter
-    pub fn write_to<W: Write>(&self, writer: &mut W) -> Result<(), BamError> {
+    pub(super) fn write_to<W: Write>(&self, writer: &mut W) -> Result<(), BamError> {
         /// BAM magic string.
         const BAM_MAGIC: &[u8; 4] = b"BAM\x01";
 
@@ -137,7 +138,7 @@ impl BamHeaderInfo {
                 target: NumberSizeTarget::MaxExclusive(1 << 31),
             })
         })?;
-        
+
         let n_ref = i32::try_from(self.refs.len()).map_err(|_| {
             BamHeaderError::from(BamEncodingError::SizeOverflow {
                 field:  "Number of references",

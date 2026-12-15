@@ -1,5 +1,6 @@
 use zoe::data::{
     bam::{
+        BamHeaderInfo,
         error::BamError,
         writer::{BamWriter, BlockCompressor},
     },
@@ -11,36 +12,33 @@ fn main() -> Result<(), BamError> {
     let bam_path = "examples/example.bam";
     let bai_path = "examples/example.bai";
 
+    // Collect and coordinate sort the SAM records
     let sam_reader = SamReader::from_path(sam_path)?;
-
-    // Collect and coordinate sort the SAM records.
-    let mut headers = Vec::new();
-    let mut records = Vec::new();
+    let mut sam_headers = Vec::new();
+    let mut sam_records = Vec::new();
     for line in sam_reader {
-        match line.map_err(BamError::from)? {
-            SamRow::Header(header) => headers.push(header),
-            SamRow::Data(record) => records.push(record),
+        match line? {
+            SamRow::Header(header) => sam_headers.push(header),
+            SamRow::Data(record) => sam_records.push(record),
         }
     }
-    let coordinate_header = records.coordinate_sort(&headers);
+    let coordinate_header = sam_records.coordinate_sort(&sam_headers);
 
-    // Create the `BamWriter` with a custom compression backend and with bai
-    // enabled.
-    let mut bam_writer = BamWriter::from_path(bam_path)?
-        .with_compressor(CustomCompressor)?
-        .with_bai(bai_path)?;
-
+    let mut bam_header = BamHeaderInfo::default();
     // The first header line is `"@HD\tVN:1.6\tSO:coordinate"` which indicates
     // the records have been coordinate sorted.
-    bam_writer.write_header_line(coordinate_header)?;
-    for header in headers.iter().filter(|header| !header.starts_with("@HD\t")) {
-        bam_writer.write_header_line(header)?;
+    bam_header.push_header_line(coordinate_header).map_err(BamError::header)?;
+    for header_line in sam_headers.iter().filter(|&header| !header.starts_with("@HD\t")) {
+        bam_header.push_header_line(header_line)?;
     }
 
-    for record in records {
-        bam_writer.write_record(&record)?;
+    // Create the `BamWriter` with a custom compression backend and BAI enabled.
+    let mut bam_writer = BamWriter::from_path(bam_path, &bam_header)?
+        .with_compressor(CustomCompressor)?
+        .with_bai(bai_path)?;
+    for record in &sam_records {
+        bam_writer.write_record(record)?;
     }
-
     bam_writer.finish()
 }
 

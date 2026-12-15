@@ -1,18 +1,13 @@
 //! Serialize [SAM](https://en.wikipedia.org/wiki/SAM_(file_format)) records
 //! into a [BAM](https://en.wikipedia.org/wiki/Binary_Alignment_Map) stream.
 //!
-//! The streaming writer [`BamWriter`] accepts SAM header lines as well as
-//! records implementing [`EncodeBamFields`], and it emits BGZF-wrapped BAM.
+//! The streaming writer [`BamWriter`] uses a BAM header to encode and write
+//! records, and emits BGZF-wrapped BAM.
 
 use crate::data::{
     bam::{
-        EncodeBamFields,
-        encoder::PreparedBamRecord,
-        error::{BamError, BamRecordError},
-        header::BamHeaderInfo,
-        writer::bai::BaiWriter,
-    },
-    err::ResultWithErrorContext,
+        EncodeBamFields, EncodedBamRecord, encode_record, error::{BamError, BamRecordError}, header::BamHeaderInfo, writer::{bai::BaiWriter, bgzf::BgzfWriter},
+    }, err::ResultWithErrorContext,
 };
 use std::{
     fs::File,
@@ -23,7 +18,7 @@ use std::{
 mod bai;
 mod bgzf;
 
-pub use bgzf::{BgzfWriter, BlockCompressor, NoCompression};
+pub use bgzf::{BlockCompressor, NoCompression};
 
 /// Streaming writer for BAM records backed by a BGZF output stream.
 ///
@@ -46,10 +41,18 @@ pub use bgzf::{BgzfWriter, BlockCompressor, NoCompression};
 ///   caller-provided one.
 /// - [`with_bai`]: enable a companion BAI index at a caller-provided path.
 ///
-/// After construction, add all SAM header lines with [`write_header_line`],
-/// then serialize records with [`write_record`]. The BAM header is written
-/// lazily just before the first record, or during [`finish`] if no records were
-/// written.
+/// Construct the header before creating the writer, then choose one of two
+/// record-writing workflows:
+///
+/// - **Encode and write directly:** call [`write_record`] for each SAM record.
+///   The writer encodes each record using its header, then writes it.
+/// - **Encode separately, then write:** call [`encode_record`] for each record,
+///   then pass each [`EncodedBamRecord`] to [`write_encoded_record`]. The
+///   encoding and writer headers must have the same reference dictionary.
+///
+/// The BAM header is written lazily just before the first record, or during
+/// [`finish`] if no records were written. With BAI enabled, records must be in
+/// coordinate order. The writer checks their order but does not sort them.
 ///
 /// Calling [`finish`] is recommended because it is the only way to observe
 /// errors from final header writing, pending BGZF block flushing, EOF marker
@@ -65,7 +68,7 @@ pub use bgzf::{BgzfWriter, BlockCompressor, NoCompression};
 ///   preserved as text but are not parsed for record encoding.
 /// - **QNAME**: Must match SAM/BAM's `[!-?A-~]{1,254}` rule.
 /// - **RNAME**: Any value other than `*` must be declared in an `@SQ` header
-///   line via [`write_header_line`].
+///   line in the writer's `@SQ` reference dictionary.
 /// - **SEQ/QUAL/CIGAR consistency**: If SEQ is not missing, SEQ length must
 ///   match the query-consuming length of a non-empty CIGAR. QUAL must be
 ///   missing when SEQ is missing; otherwise QUAL may be missing or must match
@@ -74,14 +77,14 @@ pub use bgzf::{BgzfWriter, BlockCompressor, NoCompression};
 ///   non-zero increments, and each operation's length cannot exceed 268,435,455
 ///   (BAM's 28-bit CIGAR length limit). Records with more than 65,535 encoded
 ///   CIGAR operations use BAM's long-CIGAR placeholder and a synthesized
-///   `CG:B:I` auxiliary field.
+///   `CG:B:I` auxiliary field. Input `CG` tags are reserved and rejected.
 /// - **Auxiliary fields**: Optional fields must parse as SAM `A`, `i`, `f`,
 ///   `Z`, `H`, or `B` values. Strings (`Z` type) and hex data (`H` type) cannot
 ///   contain embedded NUL bytes. Integer values must fit BAM's signed or
 ///   unsigned 32-bit auxiliary encodings.
 /// - **Flags**: Unsupported, reserved, paired-template, and mate-dependent flag
 ///   bits are cleared. The preserved bits are `0x4`, `0x10`, `0x100`, `0x200`,
-///   `0x400`, and `0x800`.
+///   `0x400`, and `0x800`. A missing CIGAR sets the unmapped flag.
 /// - **Mate information**: The `RNEXT`, `PNEXT`, and `TLEN` fields from the
 ///   input are *currently* ignored; BAM records are always written with `RNEXT
 ///   = -1`, `PNEXT = -1`, and `TLEN = 0`. In the future *Zoe* may implement
@@ -100,27 +103,29 @@ pub use bgzf::{BgzfWriter, BlockCompressor, NoCompression};
 /// [`from_writer`]: BamWriter::from_writer
 /// [`with_compressor`]: BamWriter::with_compressor
 /// [`with_bai`]: BamWriter::with_bai
-/// [`write_header_line`]: BamWriter::write_header_line
 /// [`write_record`]: BamWriter::write_record
+/// [`encode_record`]: crate::data::records::bam::encode_record
+/// [`write_encoded_record`]: BamWriter::write_encoded_record
 /// [`finish`]: BamWriter::finish
-pub struct BamWriter<W: Write = File, C: BlockCompressor = NoCompression> {
+pub struct BamWriter<'a, W: Write = File, C: BlockCompressor = NoCompression> {
     /// File path of the output BAM file.
     bam_path:    Option<PathBuf>,
     /// BGZF output stream receiving BAM bytes.
     bgzf:        Option<BgzfWriter<W, C>>,
     /// Accumulated header lines and parsed reference dictionary.
-    header:      BamHeaderInfo,
+    header:      &'a BamHeaderInfo,
     /// Whether the BAM header has already been serialized to `bgzf`.
     header_done: bool,
     /// Optional companion BAI index writer.
     bai:         Option<BaiWriter>,
 }
 
-impl BamWriter<File, NoCompression> {
+impl<'a> BamWriter<'a, File, NoCompression> {
     /// Creates a new BAM writer at `bam_path` using [`NoCompression`].
     ///
     /// The file is created or truncated immediately, while the BAM header is
-    /// buffered until [`write_record`] or [`finish`] is called.
+    /// buffered until [`write_record`], [`write_encoded_record`], or
+    /// [`finish`] is called.
     ///
     /// ## Errors
     ///
@@ -128,34 +133,37 @@ impl BamWriter<File, NoCompression> {
     /// Compression uses the default stored-DEFLATE strategy.
     ///
     /// [`write_record`]: BamWriter::write_record
+    /// [`write_encoded_record`]: BamWriter::write_encoded_record
     /// [`finish`]: BamWriter::finish
-    pub fn from_path(bam_path: impl AsRef<Path>) -> std::io::Result<Self> {
+    pub fn from_path(bam_path: impl AsRef<Path>, header: &'a BamHeaderInfo) -> std::io::Result<Self> {
         let bam_path = bam_path.as_ref();
         let file = File::create(bam_path).with_path_context("Cannot create BAM file to write", bam_path)?;
 
-        let mut bam_writer = Self::from_writer(file);
+        let mut bam_writer = Self::from_writer(file, header);
         bam_writer.bam_path = Some(bam_path.to_path_buf());
         Ok(bam_writer)
     }
 }
 
-impl<W: Write> BamWriter<W, NoCompression> {
+impl<'a, W: Write> BamWriter<'a, W, NoCompression> {
     /// Wraps `writer` in a BAM writer using [`NoCompression`].
     ///
-    /// The BAM header is buffered until [`write_record`] or [`finish`] is
-    /// called. Call [`with_compressor`] to replace the default stored-DEFLATE
-    /// strategy before writing data.
+    /// The BAM header is buffered until [`write_record`],
+    /// [`write_encoded_record`], or [`finish`] is called. Call
+    /// [`with_compressor`] to replace the default stored-DEFLATE strategy
+    /// before writing data.
     ///
     /// [`write_record`]: BamWriter::write_record
+    /// [`write_encoded_record`]: BamWriter::write_encoded_record
     /// [`finish`]: BamWriter::finish
     /// [`with_compressor`]: BamWriter::with_compressor
-    pub fn from_writer(writer: W) -> Self {
-        BamWriter {
-            bam_path:    None,
-            bgzf:        Some(BgzfWriter::new(writer)),
-            header:      BamHeaderInfo::default(),
+    pub fn from_writer(writer: W, header: &'a BamHeaderInfo) -> Self {
+        BamWriter::<'a> {
+            bam_path: None,
+            bgzf: Some(BgzfWriter::new(writer)),
+            header,
             header_done: false,
-            bai:         None,
+            bai: None,
         }
     }
 
@@ -165,7 +173,7 @@ impl<W: Write> BamWriter<W, NoCompression> {
     ///
     /// Returns an error if attempting to set the compression strategy after
     /// serialization has already begun.
-    pub fn with_compressor<C: BlockCompressor>(mut self, compressor: C) -> Result<BamWriter<W, C>, BamError> {
+    pub fn with_compressor<C: BlockCompressor>(mut self, compressor: C) -> Result<BamWriter<'a, W, C>, BamError> {
         if self.header_done {
             return Err(BamError::CannotChangeConfiguration);
         }
@@ -175,15 +183,17 @@ impl<W: Write> BamWriter<W, NoCompression> {
         Ok(BamWriter {
             bam_path:    self.bam_path.take(),
             bgzf:        self.bgzf.take().map(|b| b.with_compressor(compressor)),
-            header:      std::mem::take(&mut self.header),
+            header:      self.header,
             header_done: self.header_done,
             bai:         self.bai.take(),
         })
     }
 }
 
-impl<W: Write, C: BlockCompressor> BamWriter<W, C> {
-    /// Enables BAI indexing and stores the result in `path` when finalized.
+impl<W: Write, C: BlockCompressor> BamWriter<'_, W, C> {
+    /// Enables BAI indexing and stores the result in `bai_path` when finalized.
+    /// The file is created or truncated immediately. Records must be written in
+    /// coordinate order.
     ///
     /// ## Errors
     ///
@@ -205,81 +215,39 @@ impl<W: Write, C: BlockCompressor> BamWriter<W, C> {
         Ok(self)
     }
 
-    /// Adds one SAM header line to the pending BAM header.
-    ///
-    /// This method must be called before the BAM header is serialized. Header
-    /// lines are preserved as text in the BAM header block; `@SQ` lines are
-    /// also parsed for the reference dictionary used by [`write_record`]. The
-    /// header is serialized after the first record is successfully encoded.
+    /// Encodes `record` using this writer's header and writes it to the BAM.
+    /// The header is written before the first record. If BAI indexing is
+    /// enabled, records must be in coordinate order.
     ///
     /// ## Errors
     ///
-    /// Returns an error if the BAM header has already been written, or if a
-    /// `@SQ` line is malformed, duplicated, or exceeds BAM's limits. Specific
-    /// limitations for `@SQ` lines include:
-    ///
-    /// - The `SN` (sequence name) field cannot contain an embedded NUL byte
-    /// - The `SN` field must be unique across all `@SQ` lines
-    /// - The `LN` (sequence length) field must be a positive signed 32-bit
-    ///   integer
-    /// - The total number of reference sequences cannot exceed 2,147,483,647
-    ///
-    /// [`write_record`]: BamWriter::write_record
-    pub fn write_header_line(&mut self, header_line: &str) -> Result<(), BamError> {
-        if self.header_done {
-            Err(BamError::HeaderAlreadyWritten)
-        } else {
-            self.header.push_header_line(header_line)?;
-            Ok(())
-        }
+    /// Returns an error if the record cannot be encoded, indexed records are
+    /// out of order, the writer is finalized, or writing to the output fails.
+    pub fn write_record(&mut self, record: &impl EncodeBamFields) -> Result<(), BamError> {
+        let encoded = encode_record(self.header, record)?;
+        self.write_encoded_record(&encoded)
     }
 
-    /// Serializes one record as BAM.
+    /// Writes one encoded BAM record.
     ///
-    /// On the first call, this validates and encodes `record` before writing
-    /// the accumulated BAM header. Any `RNAME` value other than `*` must have
-    /// been introduced by an earlier `@SQ` line passed to
-    /// [`write_header_line`].
+    /// `record` must have been encoded using a header with the same reference
+    /// dictionary passed to this writer. On the first call, the header is
+    /// written before the record. If BAI indexing is enabled, records must be
+    /// in coordinate order.
     ///
     /// ## Errors
     ///
-    /// Returns an error if the BAM header cannot be written, if `record` cannot
-    /// be represented in BAM, or if writing to the output fails. Common reasons
-    /// a record cannot be represented include:
-    ///
-    /// - `QNAME` does not match SAM/BAM's `[!-?A-~]{1,254}` rule
-    /// - `RNAME` is an empty string
-    /// - Non-empty `SEQ` length does not match the query-consuming length of a
-    ///   non-empty CIGAR
-    /// - `QUAL` is not missing when `SEQ` is missing
-    /// - `QUAL` is neither missing nor the same length as `SEQ`
-    /// - CIGAR is malformed, contains zero-length operations, or contains
-    ///   operations with lengths exceeding BAM's 28-bit bounds
-    /// - Auxiliary fields are malformed, contain out-of-range integer values,
-    ///   contain embedded NUL bytes in Z or H values, or contain a reserved
-    ///   `CG` tag.
-    /// - Any field encoding would exceed BAM's representable limits. See
-    ///   [Section 4.2](https://samtools.github.io/hts-specs/SAMv1.pdf) of the
-    ///   BAM file format specs.
-    ///
-    /// [`write_header_line`]: BamWriter::write_header_line
-    pub fn write_record(&mut self, record: impl EncodeBamFields) -> Result<(), BamError> {
-        let qname = record.qname().map(AsRef::as_ref);
-
+    /// Returns an error if the indexed records are out of order, the writer is
+    /// finalized, or writing to the output fails.
+    pub fn write_encoded_record(&mut self, record: &EncodedBamRecord) -> Result<(), BamError> {
         if self.bgzf.is_none() {
             return Err(BamError::WriterFinalized);
         }
-
-        let prepared_record =
-            PreparedBamRecord::new(&self.header, &record).map_err(|source| BamError::record(qname, source))?;
-
         if let Some(bai) = self.bai.as_ref()
-            && !bai.is_coordinate_ordered(prepared_record.ref_id, prepared_record.pos0)
+            && !bai.is_coordinate_ordered(record.metadata().ref_id, record.metadata().pos0)
         {
-            return Err(BamError::record(qname, BamRecordError::UnsortedRecord));
+            return Err(BamError::record(Some(record.qname()), BamRecordError::UnsortedRecord));
         }
-
-        let encoded_record = prepared_record.encode().map_err(|source| BamError::record(qname, source))?;
 
         // This uses take instead of as_mut to prevent double mutable borrow
         let mut bgzf = self.bgzf.take().ok_or(BamError::WriterFinalized)?;
@@ -288,19 +256,19 @@ impl<W: Write, C: BlockCompressor> BamWriter<W, C> {
         match self.bai.as_mut() {
             Some(bai) => {
                 let chunk_beg = bgzf.virtual_offset().map_err(|source| BamError::Index { source })?;
-                bgzf.write_all(&encoded_record)?;
+                bgzf.write_all(record.as_bytes())?;
                 let chunk_end = bgzf.virtual_offset().map_err(|source| BamError::Index { source })?;
 
                 bai.add_record_to_index(
-                    prepared_record.ref_id,
-                    prepared_record.bin,
-                    prepared_record.ref_interval.as_ref(),
+                    record.metadata().ref_id,
+                    record.metadata().bin,
+                    record.metadata().ref_interval.as_ref(),
                     (chunk_beg, chunk_end),
                 );
-                bai.update_last_coord(prepared_record.ref_id, prepared_record.pos0);
+                bai.update_last_coord(record.metadata().ref_id, record.metadata().pos0);
             }
             None => {
-                bgzf.write_all(&encoded_record)?;
+                bgzf.write_all(record.as_bytes())?;
             }
         }
 
@@ -351,7 +319,7 @@ impl<W: Write, C: BlockCompressor> BamWriter<W, C> {
     }
 }
 
-impl<W: Write, C: BlockCompressor> Drop for BamWriter<W, C> {
+impl<W: Write, C: BlockCompressor> Drop for BamWriter<'_, W, C> {
     /// Attempts to write any pending header, BGZF EOF marker, and BAI index,
     /// ignoring all errors.
     fn drop(&mut self) {

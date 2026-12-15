@@ -3,8 +3,7 @@ use crate::data::{
     sam::{Flag, GetSamFields, ToOptFieldsIterator},
 };
 
-/// A trait for generic record types compatible with [`BamWriter`] and
-/// [`encode_record`].
+/// A trait for generic record types accepted by [`encode_record`].
 ///
 /// Specifically, this must implement [`GetSamFields`] with the following
 /// guarantees:
@@ -22,7 +21,6 @@ use crate::data::{
 /// - [`OptFields`] implements [`ToOptFieldsIterator`], such as [`SamOptRaw`],
 ///   [`SamOptRawView`], or `[SamOptField]`
 ///
-/// [`BamWriter`]: crate::data::records::bam::writer::BamWriter
 /// [`encode_record`]: crate::data::records::bam::encoder::encode_record
 /// [`Qname`]: GetSamFields::Qname
 /// [`Rname`]: GetSamFields::Rname

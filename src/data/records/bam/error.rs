@@ -33,9 +33,6 @@ pub enum BamError {
         /// The header-specific error.
         source: BamHeaderError,
     },
-    /// A SAM header line was added after the BAM header had already been
-    /// written.
-    HeaderAlreadyWritten,
     /// A write was attempted after the BAM writer had been finalized.
     WriterFinalized,
     /// A SAM alignment record could not be represented as BAM.
@@ -182,9 +179,6 @@ impl fmt::Display for BamError {
         match self {
             BamError::Io { .. } => f.write_str("BAM IO error"),
             BamError::Header { .. } => f.write_str("BAM header error"),
-            BamError::HeaderAlreadyWritten => {
-                f.write_str("Cannot add BAM header lines after the BAM header has been written")
-            }
             BamError::WriterFinalized => f.write_str("Cannot write to BAM stream after finalization"),
             BamError::Record { qname: Some(qname), .. } => write!(f, "BAM record error while processing {qname}"),
             BamError::Record { qname: None, source } => write!(f, "{source}"),
@@ -215,7 +209,7 @@ impl fmt::Display for BamRecordError {
             }
             BamRecordError::Encoding { .. } => f.write_str("BAM record value cannot be encoded"),
             BamRecordError::UnsortedRecord => {
-                f.write_str("Record was written out of coordinate order while building a BAI index.")
+                f.write_str("Record was written out of coordinate order while building a BAI index")
             }
         }
     }
@@ -246,7 +240,7 @@ impl Error for BamError {
             BamError::Header { source, .. } => Some(source),
             BamError::Record { source, qname: Some(_) } => Some(source),
             BamError::Record { source, qname: None } => source.source(),
-            BamError::HeaderAlreadyWritten | BamError::WriterFinalized | BamError::CannotChangeConfiguration => None,
+            BamError::WriterFinalized | BamError::CannotChangeConfiguration => None,
             BamError::Index { source } => Some(source),
         }
     }

@@ -79,18 +79,13 @@ impl BlockCompressor for NoCompression {
 /// type parameter uses [`NoCompression`], which always emits [stored-DEFLATE]
 /// (uncompressed data) blocks.
 ///
-/// Call [`finish`] after writing the stream to flush pending data and append
-/// the BGZF EOF marker. Dropping this writer does not finish the stream. See
-/// the [BAM module] for assembling BAM from encoded records.
+/// Call `finish` after writing the stream to flush pending data and append
+/// the BGZF EOF marker. Dropping this writer does not finish the stream.
 ///
 /// [`BamWriter`]: crate::data::records::bam::writer::BamWriter
-/// [`BlockCompressor`]: crate::data::records::bam::writer::BlockCompressor
-/// [`NoCompression`]: crate::data::records::bam::writer::NoCompression
-/// [`finish`]: crate::data::records::bam::writer::BgzfWriter::finish
-/// [BAM module]: crate::data::records::bam#writing-bam-from-encoded-records
 /// [stored-DEFLATE]:
 ///     https://en.wikipedia.org/wiki/Deflate#:~:text=(sometimes%20called-,stored,-).%20Any%20bits%20up
-pub struct BgzfWriter<W: Write, C: BlockCompressor = NoCompression> {
+pub(super) struct BgzfWriter<W: Write, C: BlockCompressor = NoCompression> {
     /// Wrapped writer that receives complete BGZF blocks.
     inner:             W,
     /// Pending uncompressed payload bytes for the next BGZF block.
@@ -107,7 +102,7 @@ pub struct BgzfWriter<W: Write, C: BlockCompressor = NoCompression> {
 
 impl<W: Write> BgzfWriter<W> {
     /// Creates an empty BGZF writer over `inner` using [`NoCompression`].
-    pub fn new(inner: W) -> Self {
+    pub(super) fn new(inner: W) -> Self {
         Self {
             inner,
             payload: Vec::with_capacity(MAX_BGZF_PAYLOAD),
@@ -121,7 +116,7 @@ impl<W: Write> BgzfWriter<W> {
     /// Replaces the default compression strategy with `compressor`.
     ///
     /// Call this before writing to use the compressor for the entire stream.
-    pub fn with_compressor<C: BlockCompressor>(self, compressor: C) -> BgzfWriter<W, C> {
+    pub(super) fn with_compressor<C: BlockCompressor>(self, compressor: C) -> BgzfWriter<W, C> {
         BgzfWriter {
             inner: self.inner,
             payload: self.payload,
@@ -160,7 +155,7 @@ impl<W: Write, C: BlockCompressor> BgzfWriter<W, C> {
     ///
     /// Returns an error if compressing or writing a pending BGZF block, writing
     /// the EOF marker, or flushing the wrapped writer fails.
-    pub fn finish(mut self) -> std::io::Result<()> {
+    pub(super) fn finish(mut self) -> std::io::Result<()> {
         /// BGZF EOF marker block.
         const BGZF_EOF_MARKER: [u8; 28] = [
             0x1f, 0x8b, 0x08, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x06, 0x00, 0x42, 0x43, 0x02, 0x00, 0x1b, 0x00,

@@ -9,13 +9,18 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 ### Added
 
 - Added `Alignment::map_score`
-- Added `bam::encode_record` and exposed `bam::writer::BgzfWriter` and
-  `bam::BamHeaderInfo::write_to` for custom BAM-writing workflows
+- Added `EncodedBamRecord` as the result of `bam::encode_record`, allowing
+  encoded records to be written separately with `BamWriter`
 - Added `DnaDisambiguation::merge` and `DnaDisambiguation::merge_unchecked` for
   returning the proper IUPAC code to represent a given set of bases
 
 ### Changed
 
+- `BamWriter::from_path` and `from_writer` now take a reference to a completed
+  `BamHeaderInfo`. Records can be encoded and written directly with
+  `write_record`, or encoded separately with `encode_record` and written with
+  `write_encoded_record`. Separately encoded records must use the same
+  reference dictionary as the writer
 - Alignment methods `get_aligned_seqs`, `get_aligned_iter`, and
   `get_aligned_query` now use the query range field instead of the soft clipping
   in the CIGAR string to infer starting location
@@ -45,6 +50,11 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Removed
 
+- Removed `BamWriter::write_header_line` and `BamError::HeaderAlreadyWritten`;
+  build the header with `BamHeaderInfo::push_header_line` before creating the
+  writer
+- Removed the public `BgzfWriter`, `BamHeaderInfo::write_to`, and
+  `BamHeaderInfo::get_ref_id` APIs; use `BamWriter` for BAM output
 - Deprecated `pairwise_align_with` in favor of `Alignment::get_aligned_seqs`
 
 ## [0.0.37] - 2026-11-23

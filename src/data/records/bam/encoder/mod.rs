@@ -26,19 +26,17 @@ mod fields;
 /// Maximum operation length that fits in BAM's 28-bit CIGAR increment field.
 const MAX_CIGAR_INC: u32 = 0x0FFF_FFFF;
 
-/// Encodes one record as an uncompressed BAM alignment block.
+/// Encodes one record as an uncompressed BAM alignment block with metadata.
 ///
-/// The returned bytes include the block-size prefix but not a BAM header or
-/// BGZF compression. `header` must have the same reference order as the BAM
-/// header written to the output stream.
+/// The returned [`EncodedBamRecord`] contains the encoded block and metadata
+/// needed for writing and optional BAI indexing. Its bytes include the
+/// block-size prefix but not a BAM header or BGZF compression.
 ///
 /// ## Errors
 ///
 /// Returns a record error if `record` cannot be represented in BAM.
-pub fn encode_record(header: &BamHeaderInfo, record: impl EncodeBamFields) -> Result<Vec<u8>, BamError> {
-    let qname = record.qname().map(AsRef::as_ref);
-    let prepared = PreparedBamRecord::new(header, &record).map_err(|source| BamError::record(qname, source))?;
-    prepared.encode().map_err(|source| BamError::record(qname, source))
+pub fn encode_record(header: &BamHeaderInfo, record: &impl EncodeBamFields) -> Result<EncodedBamRecord, BamError> {
+    EncodedBamRecord::encode_record(header, record)
 }
 
 /// Fully prepared BAM alignment record ready for binary serialization.
@@ -343,4 +341,60 @@ fn checked_interval(pos0: i32, ref_span: Option<u32>, flag: Flag) -> Result<Opti
     }
 
     Ok(Some(beg..end))
+}
+
+/// A validated, uncompressed BAM alignment block and its indexing metadata.
+///
+/// The bytes include the block-size prefix, but not a BAM header or BGZF
+/// compression. The writer's header must have the same reference dictionary
+/// used to encode the record.
+pub struct EncodedBamRecord {
+    bytes:    Vec<u8>,
+    metadata: BamRecordMetadata,
+}
+
+impl EncodedBamRecord {
+    /// Validates and encodes a record using the header's reference dictionary.
+    ///
+    /// ## Errors
+    ///
+    /// Returns a record error if `record` cannot be represented in BAM.
+    fn encode_record(header: &BamHeaderInfo, record: &impl EncodeBamFields) -> Result<Self, BamError> {
+        let qname = record.qname().map(AsRef::as_ref);
+        let prepared = PreparedBamRecord::new(header, record).map_err(|source| BamError::record(qname, source))?;
+        let bytes = prepared.encode().map_err(|source| BamError::record(qname, source))?;
+        let metadata = BamRecordMetadata {
+            ref_id:       prepared.ref_id,
+            pos0:         prepared.pos0,
+            bin:          prepared.bin,
+            ref_interval: prepared.ref_interval,
+        };
+
+        Ok(Self { bytes, metadata })
+    }
+
+    /// Returns the encoded alignment block as bytes.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub(super) fn qname(&self) -> &str {
+        const READ_NAME_LEN_OFFSET: usize = 12;
+        const READ_NAME_OFFSET: usize = 36;
+        let name_len = usize::from(self.bytes[READ_NAME_LEN_OFFSET]);
+        std::str::from_utf8(&self.bytes[READ_NAME_OFFSET..READ_NAME_OFFSET + name_len - 1])
+            .expect("encoded read name is valid ASCII")
+    }
+
+    pub(super) fn metadata(&self) -> &BamRecordMetadata {
+        &self.metadata
+    }
+}
+
+pub(super) struct BamRecordMetadata {
+    pub(super) ref_id:       i32,
+    pub(super) pos0:         i32,
+    pub(super) bin:          u16,
+    pub(super) ref_interval: Option<Range<u32>>,
 }
