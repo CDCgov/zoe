@@ -52,9 +52,9 @@ pub use bgzf::{BlockCompressor, NoCompression};
 ///   The writer encodes each record using its header, then writes it.
 /// - **Encode separately, then write:** call [`encode_record`] for each record,
 ///   then pass each [`EncodedBamRecord`] to [`write_encoded_record`]. The
-///   encoding and writer headers must have the same reference dictionary. This
-///   separation lets callers encode records independently, for example with
-///   multiple encoding threads, before writing them through a single writer.
+///   encoding and writer headers must be the same. This separation lets callers
+///   encode records independently, for example with multiple encoding threads,
+///   before writing them through a single writer.
 ///
 /// The BAM header is written lazily just before the first record, or during
 /// [`finish`] if no records were written. With BAI enabled, records must be in
@@ -127,7 +127,7 @@ pub struct BamWriter<'a, W: Write = File, C: BlockCompressor = NoCompression> {
     bam_path:    Option<PathBuf>,
     /// BGZF output stream receiving BAM bytes.
     bgzf:        Option<BgzfWriter<W, C>>,
-    /// Accumulated header lines and parsed reference dictionary.
+    /// Accumulated header lines and parsed `@SQ` entries.
     header:      &'a BamHeaderInfo,
     /// Whether the BAM header has already been serialized to `bgzf`.
     header_done: bool,
@@ -247,10 +247,10 @@ impl<W: Write, C: BlockCompressor> BamWriter<'_, W, C> {
 
     /// Writes one encoded BAM record.
     ///
-    /// `record` must have been encoded using a header with the same reference
-    /// dictionary passed to this writer. On the first call, the header is
-    /// written before the record. If BAI indexing is enabled, records must be
-    /// in coordinate order.
+    /// `record` must have been encoded using a [`BamHeaderInfo`] with the same
+    /// `@SQ` entries in the same order as this writer's header. On the first
+    /// call, the header is written before the record. If BAI indexing is
+    /// enabled, records must be in coordinate order.
     ///
     /// ## Errors
     ///

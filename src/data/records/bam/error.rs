@@ -84,8 +84,7 @@ pub enum BamHeaderError {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum BamRecordError {
-    /// A record references a sequence name that is absent from the `@SQ` header
-    /// dictionary.
+    /// A record references a sequence name not declared in the header.
     ReferenceNotFound {
         /// The missing reference name.
         name: String,

@@ -13,8 +13,8 @@ use std::{
 /// `@SQ` line must provide a unique `SN` value and a positive signed-32-bit
 /// `LN` value. Reference IDs are zero-based and follow the order of `@SQ`
 /// lines. Pass a reference to this header when encoding records and creating a
-/// [`BamWriter`]. If writing separately encoded records, use a writer header
-/// with the same reference dictionary.
+/// [`BamWriter`]. If writing separately encoded records, use the writer header
+/// used to encode.
 ///
 /// [`BamWriter`]: crate::data::records::bam::writer::BamWriter
 #[derive(Default)]
@@ -32,8 +32,8 @@ impl BamHeaderInfo {
     ///
     /// Trailing line terminators are removed and embedded NUL bytes or line
     /// terminators are rejected. Non-`@SQ` lines are otherwise stored without
-    /// semantic validation. `@SQ` lines are parsed into the BAM reference
-    /// dictionary and validated.
+    /// semantic validation. `@SQ` lines are parsed into reference entries and
+    /// validated.
     ///
     /// ## Errors
     ///
@@ -85,7 +85,7 @@ impl BamHeaderInfo {
     ///
     /// ## Errors
     ///
-    /// Returns an error if `rname` is empty or not in the reference dictionary.
+    /// Returns an error if `rname` is empty or not declared in the BAM header.
     pub(super) fn get_ref_id(&self, mut rname: Option<&str>) -> Result<i32, BamRecordError> {
         rname = rname.filter(|&rname| rname != "*");
 
@@ -103,16 +103,15 @@ impl BamHeaderInfo {
             .ok_or_else(|| BamRecordError::ReferenceNotFound { name: rname.to_string() })
     }
 
-    /// Writes the uncompressed BAM header text and reference dictionary.
+    /// Writes the uncompressed BAM header text.
     ///
-    /// Write this header before any records, using the same reference
-    /// dictionary to encode them.
+    /// Write this header before any records, and encode them using this same
+    /// [`BamHeaderInfo`].
     ///
     /// ## Errors
     ///
     /// Returns an error if the header exceeds BAM's size limits or writing
     /// fails. An error may leave a partially written header.
-    ///
     pub(super) fn write_to<W: Write>(&self, writer: &mut W) -> Result<(), BamError> {
         /// BAM magic string.
         const BAM_MAGIC: &[u8; 4] = b"BAM\x01";

@@ -346,7 +346,7 @@ fn checked_interval(pos0: i32, ref_span: Option<u32>, flag: Flag) -> Result<Opti
 /// A validated, uncompressed BAM alignment block and its indexing metadata.
 ///
 /// The bytes include the block-size prefix, but not a BAM header or BGZF
-/// compression. The writer's header must have the same reference dictionary
+/// compression. The writer's [`BamHeaderInfo`] must be the same as the header
 /// used to encode the record.
 pub struct EncodedBamRecord {
     bytes:    Vec<u8>,
@@ -354,7 +354,10 @@ pub struct EncodedBamRecord {
 }
 
 impl EncodedBamRecord {
-    /// Validates and encodes a record using the header's reference dictionary.
+    /// Validates and encodes a record.
+    /// 
+    /// The [`BamHeaderInfo`] used to encode must be the same as the one used by
+    /// the downstream writer.
     ///
     /// ## Errors
     ///
