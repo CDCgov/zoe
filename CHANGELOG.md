@@ -50,11 +50,11 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Removed
 
-- Removed `BamWriter::write_header_line` and `BamError::HeaderAlreadyWritten`;
-  build the header with `BamHeaderInfo::push_header_line` before creating the
-  writer
+- Removed `BamWriter::write_header_line`. Build the header with
+  `BamHeaderInfo::push_header_line` before creating the writer
+- Removed `BamError::HeaderAlreadyWritten`
 - Removed the public `BgzfWriter`, `BamHeaderInfo::write_to`, and
-  `BamHeaderInfo::get_ref_id` APIs; use `BamWriter` for BAM output
+  `BamHeaderInfo::get_ref_id` APIs. Use `BamWriter` for BAM output
 - Deprecated `pairwise_align_with` in favor of `Alignment::get_aligned_seqs`
 
 ## [0.0.37] - 2026-11-23
