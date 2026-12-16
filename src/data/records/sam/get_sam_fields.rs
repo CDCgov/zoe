@@ -434,54 +434,63 @@ pub trait ParseSamFields:
     /// At least 11 TSV fields are required. Any errors parsing the fields are
     /// propagated.
     fn parse(line: &str) -> std::io::Result<Self> {
-        // 11 required fields and one slot for optional fields
-        let parts = line.splitn(12, '\t').collect::<Vec<_>>();
+        // 11 required fields and one slot for optional fields. Use an array to
+        // avoid allocation, which was found to be less performant
+        let mut parts = [""; 12];
+        let mut num_fields = 0;
+        for (slot, field) in parts.iter_mut().zip(line.splitn(12, '\t')) {
+            *slot = field;
+            num_fields += 1;
+        }
 
-        if parts.len() < 11 {
+        if num_fields < 11 {
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
-                format!("At least 11 fields were expected, but found {}", parts.len()),
+                format!("At least 11 fields were expected, but found {num_fields}"),
             ));
         }
 
+        let [qname, flag, rname, pos, mapq, cigar, _, _, _, seq, qual, opt] = parts;
+        let opt = (num_fields == 12).then_some(opt);
+
         let mut out = Self::default();
 
-        if let Some(qname) = out.qname_mut() {
-            *qname = UnparsedQname(parts[0]).try_into().map_err(Into::into)?;
+        if let Some(qname_field) = out.qname_mut() {
+            *qname_field = UnparsedQname(qname).try_into().map_err(Into::into)?;
         }
 
-        if let Some(flag) = out.flag_mut() {
-            *flag = UnparsedFlag(parts[1]).try_into().map_err(Into::into)?;
+        if let Some(flag_field) = out.flag_mut() {
+            *flag_field = UnparsedFlag(flag).try_into().map_err(Into::into)?;
         }
 
-        if let Some(rname) = out.rname_mut() {
-            *rname = UnparsedRname(parts[2]).try_into().map_err(Into::into)?;
+        if let Some(rname_field) = out.rname_mut() {
+            *rname_field = UnparsedRname(rname).try_into().map_err(Into::into)?;
         }
 
-        if let Some(pos) = out.pos_mut() {
-            *pos = UnparsedPos(parts[3]).try_into().map_err(Into::into)?;
+        if let Some(pos_field) = out.pos_mut() {
+            *pos_field = UnparsedPos(pos).try_into().map_err(Into::into)?;
         }
 
-        if let Some(mapq) = out.mapq_mut() {
-            *mapq = UnparsedMapq(parts[4]).try_into().map_err(Into::into)?;
+        if let Some(mapq_field) = out.mapq_mut() {
+            *mapq_field = UnparsedMapq(mapq).try_into().map_err(Into::into)?;
         }
 
-        if let Some(cigar) = out.cigar_mut() {
-            *cigar = UnparsedCigar(parts[5]).try_into().map_err(Into::into)?;
+        if let Some(cigar_field) = out.cigar_mut() {
+            *cigar_field = UnparsedCigar(cigar).try_into().map_err(Into::into)?;
         }
 
-        if let Some(seq) = out.seq_mut() {
-            *seq = UnparsedSeq(parts[9]).try_into().map_err(Into::into)?;
+        if let Some(seq_field) = out.seq_mut() {
+            *seq_field = UnparsedSeq(seq).try_into().map_err(Into::into)?;
         }
 
-        if let Some(qual) = out.qual_mut() {
-            *qual = UnparsedQual(parts[10]).try_into().map_err(Into::into)?;
+        if let Some(qual_field) = out.qual_mut() {
+            *qual_field = UnparsedQual(qual).try_into().map_err(Into::into)?;
         }
 
         if let Some(opt_fields) = out.opt_fields_mut()
-            && let Some(field) = parts.get(11)
+            && let Some(opt) = opt
         {
-            *opt_fields = UnparsedOptFields(field).try_into().map_err(Into::into)?;
+            *opt_fields = UnparsedOptFields(opt).try_into().map_err(Into::into)?;
         }
 
         Ok(out)
