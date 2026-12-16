@@ -2,8 +2,8 @@
 //! [SAM](https://samtools.github.io/hts-specs/SAMv1.pdf) data.
 //!
 //! This module provides [`BamWriter`] for writing records implementing
-//! [`EncodeBamFields`] to a BAM output stream, and [`encode_record`]
-//! for encoding individual records.
+//! [`EncodeBamFields`] to a BAM output stream, and [`encode_record`] for
+//! encoding individual records.
 //!
 //! Output is BGZF-wrapped BAM with the EOF marker. Compression is controlled by
 //! the writer: the default [`BamWriter`] uses stored-DEFLATE, and downstream
@@ -17,7 +17,8 @@
 //!
 //! 1. Add SAM header lines to a [`BamHeaderInfo`] and create a [`BamWriter`].
 //! 2. Optionally configure [`with_compressor`] or [`with_bai`] before writing.
-//!    BAI indexing requires records in coordinate order.
+//!    BAI indexing requires records in coordinate order Records can be sorted
+//!    with [`coordinate_sort`].
 //! 3. Choose one of two record-writing workflows:
 //!    - **Encode and write directly:** call [`write_record`] for each SAM
 //!      record. The writer encodes each record using its header, then writes
@@ -31,6 +32,7 @@
 //!
 //! [`BamHeaderInfo`]: crate::data::records::bam::header::BamHeaderInfo
 //! [`BamWriter`]: crate::data::records::bam::writer::BamWriter
+//! [`coordinate_sort`]: crate::data::records::sam::SamDataSort::coordinate_sort
 //! [`EncodedBamRecord`]: crate::data::records::bam::EncodedBamRecord
 //! [`write_record`]: writer::BamWriter::write_record
 //! [`write_encoded_record`]: writer::BamWriter::write_encoded_record

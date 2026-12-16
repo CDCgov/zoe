@@ -28,8 +28,8 @@ const MAX_CIGAR_INC: u32 = 0x0FFF_FFFF;
 
 /// Encodes one record as an uncompressed BAM alignment block with metadata.
 ///
-/// The returned [`EncodedBamRecord`] contains the encoded block and metadata
-/// needed for writing and optional BAI indexing. Its bytes include the
+/// The returned [`EncodedBamRecord`] contains the encoded block needed for
+/// writing and metadata needed for optional BAI indexing. Its bytes include the
 /// block-size prefix but not a BAM header or BGZF compression.
 ///
 /// ## Errors

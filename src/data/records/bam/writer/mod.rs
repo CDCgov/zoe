@@ -72,7 +72,7 @@ pub use bgzf::{BlockCompressor, NoCompression};
 ///   preserved as text but are not parsed for record encoding.
 /// - **QNAME**: Must match SAM/BAM's `[!-?A-~]{1,254}` rule.
 /// - **RNAME**: Any value other than `*` must be declared in an `@SQ` header
-///   line in the writer's `@SQ` reference dictionary.
+///   line in the [`BamHeaderInfo`].
 /// - **SEQ/QUAL/CIGAR consistency**: If SEQ is not missing, SEQ length must
 ///   match the query-consuming length of a non-empty CIGAR. QUAL must be
 ///   missing when SEQ is missing; otherwise QUAL may be missing or must match
