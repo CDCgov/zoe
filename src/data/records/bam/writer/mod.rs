@@ -103,6 +103,15 @@ pub use bgzf::{BlockCompressor, NoCompression};
 ///   interval `[beg, end)` must lie within `[0, 2^29)`. See [Section
 ///   5](https://samtools.github.io/hts-specs/SAMv1.pdf).
 ///
+/// ## Parameters
+///
+/// - `'a`: The lifetime of the borrowed [`BamHeaderInfo`] used for encoding
+///   records.
+/// - `W`: The underlying [`Write`] destination receiving the BAM bytes, by
+///   default [`File`].
+/// - `C`: The [`BlockCompressor`] implementation used to encode BGZF blocks, by
+///   default [`NoCompression`].
+/// 
 /// [`from_path`]: BamWriter::from_path
 /// [`from_writer`]: BamWriter::from_writer
 /// [`with_compressor`]: BamWriter::with_compressor
