@@ -6,8 +6,12 @@
 
 use crate::data::{
     bam::{
-        EncodeBamFields, EncodedBamRecord, encode_record, error::{BamError, BamRecordError}, header::BamHeaderInfo, writer::{bai::BaiWriter, bgzf::BgzfWriter},
-    }, err::ResultWithErrorContext,
+        EncodeBamFields, EncodedBamRecord, encode_record,
+        error::{BamError, BamRecordError},
+        header::BamHeaderInfo,
+        writer::{bai::BaiWriter, bgzf::BgzfWriter},
+    },
+    err::ResultWithErrorContext,
 };
 use std::{
     fs::File,
@@ -192,6 +196,7 @@ impl<'a, W: Write> BamWriter<'a, W, NoCompression> {
 
 impl<W: Write, C: BlockCompressor> BamWriter<'_, W, C> {
     /// Enables BAI indexing and stores the result in `bai_path` when finalized.
+    ///
     /// The file is created or truncated immediately. Records must be written in
     /// coordinate order.
     ///
@@ -216,6 +221,7 @@ impl<W: Write, C: BlockCompressor> BamWriter<'_, W, C> {
     }
 
     /// Encodes `record` using this writer's header and writes it to the BAM.
+    ///
     /// The header is written before the first record. If BAI indexing is
     /// enabled, records must be in coordinate order.
     ///
