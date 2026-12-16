@@ -379,6 +379,12 @@ impl EncodedBamRecord {
         &self.bytes
     }
 
+    /// Returns the query name stored in the encoded BAM record.
+    ///
+    /// ## Panics
+    ///
+    /// Panics only if the encoded BAM record violates an internal structural
+    /// invariant. Records produced through encoding should not.
     pub(super) fn qname(&self) -> &str {
         const READ_NAME_LEN_OFFSET: usize = 12;
         const READ_NAME_OFFSET: usize = 36;
@@ -387,14 +393,26 @@ impl EncodedBamRecord {
             .expect("encoded read name is valid ASCII")
     }
 
+    /// Returns the indexing metadata associated with this encoded record.
+    ///
+    /// This getter returns an immutable reference. Exposing the fields through
+    /// this method keeps the metadata and encoded bytes consistent.
     pub(super) fn metadata(&self) -> &BamRecordMetadata {
         &self.metadata
     }
 }
 
+/// Reference and coordinate metadata retained for indexing an encoded BAM
+/// record.
 pub(super) struct BamRecordMetadata {
+    /// BAM reference ID for `RNAME`, or `-1` for the SAM sentinel `*`.
     pub(super) ref_id:       i32,
+    /// Zero-based leftmost mapping position, or `-1` when `RNAME` is `*` or SAM
+    /// `POS` is `0`.
     pub(super) pos0:         i32,
+    /// Hierarchical BAM bin computed from the reference interval, or the
+    /// reserved unplaced-unmapped bin when no coordinate is available.
     pub(super) bin:          u16,
+    /// Checked half-open reference interval used for BAM/BAI indexing.
     pub(super) ref_interval: Option<Range<u32>>,
 }
