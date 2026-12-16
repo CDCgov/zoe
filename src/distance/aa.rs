@@ -1,10 +1,7 @@
 use crate::{
     DEFAULT_SIMD_LANES,
     data::types::amino_acids::AminoAcidsReadable,
-    distance::{
-        DistanceError::{self, NoData, NotComparable},
-        hamming_simd,
-    },
+    distance::{DistanceError, hamming_simd},
     private::Sealed,
 };
 
@@ -110,14 +107,14 @@ pub fn physiochemical(seq1: &[u8], seq2: &[u8]) -> Result<f32, DistanceError> {
     use crate::data::matrices::PHYSIOCHEMICAL_FACTORS as dm;
 
     if seq1.is_empty() || seq2.is_empty() {
-        return Err(NoData);
+        return Err(DistanceError::NoData);
     }
 
     if seq1 == seq2 {
         return if seq1.iter().any(|&aa| dm[b'A' as usize][aa as usize].is_some()) {
             Ok(0.0)
         } else {
-            Err(NotComparable)
+            Err(DistanceError::NotComparable)
         };
     }
 
@@ -134,7 +131,7 @@ pub fn physiochemical(seq1: &[u8], seq2: &[u8]) -> Result<f32, DistanceError> {
         pcd_distance /= number_valid as f32;
         Ok(pcd_distance)
     } else {
-        Err(NotComparable)
+        Err(DistanceError::NotComparable)
     }
 }
 
