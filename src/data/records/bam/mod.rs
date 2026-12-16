@@ -17,7 +17,7 @@
 //!
 //! 1. Add SAM header lines to a [`BamHeaderInfo`] and create a [`BamWriter`].
 //! 2. Optionally configure [`with_compressor`] or [`with_bai`] before writing.
-//!    BAI indexing requires records in coordinate order Records can be sorted
+//!    BAI indexing requires records in coordinate order. Records can be sorted
 //!    with [`coordinate_sort`].
 //! 3. Choose one of two record-writing workflows:
 //!    - **Encode and write directly:** call [`write_record`] for each SAM
