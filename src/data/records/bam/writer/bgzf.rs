@@ -102,7 +102,7 @@ pub(super) struct BgzfWriter<W: Write, C: BlockCompressor = NoCompression> {
 
 impl<W: Write> BgzfWriter<W> {
     /// Creates an empty BGZF writer over `inner` using [`NoCompression`].
-    pub(super) fn new(inner: W) -> Self {
+    pub fn new(inner: W) -> Self {
         Self {
             inner,
             payload: Vec::with_capacity(MAX_BGZF_PAYLOAD),
@@ -116,7 +116,7 @@ impl<W: Write> BgzfWriter<W> {
     /// Replaces the default compression strategy with `compressor`.
     ///
     /// Call this before writing to use the compressor for the entire stream.
-    pub(super) fn with_compressor<C: BlockCompressor>(self, compressor: C) -> BgzfWriter<W, C> {
+    pub fn with_compressor<C: BlockCompressor>(self, compressor: C) -> BgzfWriter<W, C> {
         BgzfWriter {
             inner: self.inner,
             payload: self.payload,
@@ -134,7 +134,7 @@ impl<W: Write, C: BlockCompressor> BgzfWriter<W, C> {
     /// The compressed block offset occupies the high 48 bits and the payload
     /// offset occupies the low 16 bits. BGZF cannot represent a stream whose
     /// compressed offset reaches `2^48` bytes.
-    pub(super) fn virtual_offset(&self) -> Result<u64, BamEncodingError> {
+    pub fn virtual_offset(&self) -> Result<u64, BamEncodingError> {
         const MAX_COMPRESSED_OFFSET: u64 = 1 << 48;
 
         if self.compressed_offset >= MAX_COMPRESSED_OFFSET {
@@ -155,7 +155,7 @@ impl<W: Write, C: BlockCompressor> BgzfWriter<W, C> {
     ///
     /// Returns an error if compressing or writing a pending BGZF block, writing
     /// the EOF marker, or flushing the wrapped writer fails.
-    pub(super) fn finish(mut self) -> std::io::Result<()> {
+    pub fn finish(mut self) -> std::io::Result<()> {
         /// BGZF EOF marker block.
         const BGZF_EOF_MARKER: [u8; 28] = [
             0x1f, 0x8b, 0x08, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x06, 0x00, 0x42, 0x43, 0x02, 0x00, 0x1b, 0x00,
