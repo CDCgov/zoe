@@ -36,8 +36,8 @@ pub use bgzf::{BlockCompressor, NoCompression};
 ///
 /// - [`from_path`]: create or truncate a BAM file at a filesystem path and use
 ///   the default stored-DEFLATE strategy.
-/// - [`from_writer`]: wrap an existing [`Write`] sink and use the default
-///   stored-DEFLATE strategy.
+/// - [`from_writer`]: wrap an existing [`Write`] output destination and use the
+///   default stored-DEFLATE strategy.
 ///
 /// then optionally call:
 ///
@@ -111,7 +111,7 @@ pub use bgzf::{BlockCompressor, NoCompression};
 ///   default [`File`].
 /// - `C`: The [`BlockCompressor`] implementation used to encode BGZF blocks, by
 ///   default [`NoCompression`].
-/// 
+///
 /// [`from_path`]: BamWriter::from_path
 /// [`from_writer`]: BamWriter::from_writer
 /// [`with_compressor`]: BamWriter::with_compressor
