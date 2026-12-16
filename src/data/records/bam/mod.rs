@@ -26,7 +26,9 @@
 //!    - **Encode separately, then write:** call [`encode_record`] for each
 //!      record, then pass each resulting [`EncodedBamRecord`] to
 //!      [`write_encoded_record`]. The header used for encoding must have the
-//!      same reference dictionary as the writer's header.
+//!      same reference dictionary as the writer's header. This separation lets
+//!      callers encode records independently, for example with multiple
+//!      encoding threads, before writing them through a single writer.
 //! 4. Call [`finish`] to flush the BAM stream, append the BGZF EOF marker, and
 //!    write the optional index.
 //!

@@ -52,7 +52,9 @@ pub use bgzf::{BlockCompressor, NoCompression};
 ///   The writer encodes each record using its header, then writes it.
 /// - **Encode separately, then write:** call [`encode_record`] for each record,
 ///   then pass each [`EncodedBamRecord`] to [`write_encoded_record`]. The
-///   encoding and writer headers must have the same reference dictionary.
+///   encoding and writer headers must have the same reference dictionary. This
+///   separation lets callers encode records independently, for example with
+///   multiple encoding threads, before writing them through a single writer.
 ///
 /// The BAM header is written lazily just before the first record, or during
 /// [`finish`] if no records were written. With BAI enabled, records must be in
