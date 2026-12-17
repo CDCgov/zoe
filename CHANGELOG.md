@@ -58,7 +58,7 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
   `Alignment::rescore_*_viterbi`
 - Switched `FastaReader` to return a typed error instead of `std::io::Error`.
   The error type can be converted into `std::io::Error` with `Into::into` or the
-  `?` operator
+  `?` operator, or can be used to recover from the error
 - Reduced allocations and improved runtime of `SamReader`
 - Constructors for record readers now return `OpenReaderError` to allow users to
   handle empty file errors

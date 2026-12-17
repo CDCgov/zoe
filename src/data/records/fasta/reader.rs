@@ -93,6 +93,58 @@ impl<R: Read> FastaReader<R> {
         })
     }
 
+    /// Reads a single line from the FASTA file, disregarding the FASTA format.
+    /// This is typically used for manual error recovery.
+    ///
+    /// The trailing `\n` or `\r\n` are not included in the final vector.
+    ///
+    /// ## Errors
+    ///
+    /// Any IO errors while reading are propagated.
+    pub fn read_raw_line(&mut self) -> std::io::Result<Vec<u8>> {
+        self.reader.read_line_owned(0)
+    }
+
+    /// Reads the remainder of a malformed sequence until the next header (at
+    /// the start of a new line) or EOF.
+    ///
+    /// Bytes are appended to `sequence` while stripping line endings.
+    #[cold]
+    fn read_malformed_sequence_tail(&mut self, sequence: &mut Vec<u8>) -> std::io::Result<()> {
+        let mut at_line_start = false;
+
+        loop {
+            let buf = self.reader.retrying_fill_buf()?;
+            if buf.is_empty() {
+                return Ok(());
+            }
+
+            if let Some(i) = position_by_byte3::<{ DEFAULT_SIMD_LANES }>(buf, b'\r', b'\n', b'>') {
+                let byte = buf[i];
+
+                if byte == b'>' && at_line_start && i == 0 {
+                    self.reader.consume(1);
+                    return Ok(());
+                }
+
+                sequence.extend_from_slice(&buf[..i]);
+                self.reader.consume(i + 1);
+
+                if byte == b'>' {
+                    sequence.push(byte);
+                    at_line_start = false;
+                } else {
+                    at_line_start = byte == b'\n';
+                }
+            } else {
+                let len = buf.len();
+                sequence.extend_from_slice(buf);
+                self.reader.consume(len);
+                at_line_start = false;
+            }
+        }
+    }
+
     /// Parses the header symbol at the start of the file, skipping any empty
     /// lines. If no non-empty lines are found, `None` is returned.
     ///
@@ -100,60 +152,70 @@ impl<R: Read> FastaReader<R> {
     ///
     /// [`FastaReaderError::Io`] and [`FastaReaderError::MissingHeaderSymbol`]
     /// may be returned.
+    #[inline(never)]
     fn consume_first_header_symbol(&mut self) -> Result<Option<()>, FastaReaderError> {
-        let mut at_line_start = true;
+        // This function is marked as inline(never) to resolve an up-to-3%
+        // regression in IRMA-core. Since it is called only once in FastaReader,
+        // the call is not very expensive.
+        let buf = self.reader.retrying_fill_buf()?;
 
-        // Repeatedly fill the buffer, consuming any whitespace encountered.
-        // Once a non-whitespace character is encountered, the loop breaks with
-        // true if > is found at the start of a line, and false otherwise.
-        let header_symbol_found = loop {
-            let buf = self.reader.retrying_fill_buf()?;
+        // If the buffer is empty, return Ok(None)
+        let Some(&marker) = buf.first() else { return Ok(None) };
 
-            // If the buffer is empty, return Ok(None)
-            let Some(&marker) = buf.first() else { return Ok(None) };
-
-            // Terminate loop if we have found ">"
-            if marker == b'>' {
-                // This only represents a valid header if it is at the start of
-                // a line
-                break at_line_start;
-            }
-
-            // If we can find a non-whitespace byte, then the loop will
-            // terminate
-            if let Some(idx) = buf.iter().position(|c| !c.is_ascii_whitespace()) {
-                let header_symbol_found = if buf[idx] == b'>' {
-                    // Check if we are at start of line. Validity: idx > 0 since
-                    // buf did not start with ">"
-                    buf[idx - 1] == b'\n'
-                } else {
-                    // Found a non-whitespace byte other than ">"
-                    false
-                };
-
-                // Consume all whitespace bytes
-                self.reader.consume(idx);
-
-                break header_symbol_found;
-            }
-
-            // buf.last is known to be Some since buf is non-empty, but may as
-            // well avoid an unwrap
-            at_line_start = buf.last() == Some(&b'\n');
-
-            // Consume the buffer, which is all whitespace
-            let len = buf.len();
-            self.reader.consume(len);
-        };
-
-        if header_symbol_found {
-            // Consume ">"
+        if marker == b'>' {
             self.reader.consume(1);
             Ok(Some(()))
         } else {
-            // Skip the entire line that does not start with ">"
-            self.reader.skip_until(b'\n')?;
-            Err(FastaReaderError::MissingHeaderSymbol)
+            self.consume_first_header_symbol_leading_ws()
+        }
+    }
+
+    /// The cold path of [`consume_first_header_symbol`] which occurs when the
+    /// marker is not immediately found.
+    ///
+    /// For proper error handling, this must maintain a vector containing the
+    /// parsed bytes, which is cleared each time a newline is found. This is
+    /// because leading whitespace must be preserved, but leading empty lines
+    /// should not be.
+    #[cold]
+    fn consume_first_header_symbol_leading_ws(&mut self) -> Result<Option<()>, FastaReaderError> {
+        let mut line = Vec::new();
+
+        loop {
+            let buf = self.reader.retrying_fill_buf()?;
+
+            // If the buffer is empty, return Ok(None)
+            if buf.is_empty() {
+                return Ok(None);
+            }
+
+            if let Some(idx) = buf.iter().position(|c| !c.is_ascii_whitespace() || *c == b'\n') {
+                match buf[idx] {
+                    b'\n' => {
+                        self.reader.consume(idx + 1);
+                        line.clear();
+                    }
+                    b'>' if line.is_empty() && idx == 0 => {
+                        self.reader.consume(1);
+                        return Ok(Some(()));
+                    }
+                    _ => {
+                        self.reader.read_until(b'\n', &mut line)?;
+                        if line.ends_with(b"\n") {
+                            line.pop();
+                            if line.ends_with(b"\r") {
+                                line.pop();
+                            }
+                        }
+                        self.parse_header_symbol = true;
+                        return Err(FastaReaderError::MissingHeaderSymbol { line });
+                    }
+                }
+            } else {
+                line.extend(buf);
+                let len = buf.len();
+                self.reader.consume(len);
+            }
         }
     }
 }
@@ -206,8 +268,10 @@ impl<R: Read> FastaReader<R> {
                 return Ok(None);
             };
             if marker != b'>' {
-                self.reader.skip_until(b'\n')?;
-                return Err(FastaReaderError::MissingHeaderSymbol);
+                // Skip the entire line that does not start with ">", storing it to
+                // the error for user to handle
+                let line = self.reader.read_line_owned(0)?;
+                return Err(FastaReaderError::MissingHeaderSymbol { line });
             }
             self.reader.consume(1);
             self.parse_header_symbol = false;
@@ -222,7 +286,7 @@ impl<R: Read> FastaReader<R> {
         let header = String::from_utf8_lossy_owned(header);
         if header.find_byte(b'>').is_some() {
             self.parse_header_symbol = true;
-            return Err(FastaReaderError::HeaderSymbolInHeader(header));
+            return Err(FastaReaderError::HeaderSymbolInHeader { header });
         }
 
         let mut sequence = Vec::new();
@@ -242,8 +306,11 @@ impl<R: Read> FastaReader<R> {
                         break;
                     }
 
-                    self.reader.skip_until_with_prefix(b'>', b'\n')?;
-                    return Err(FastaReaderError::HeaderSymbolInSequence(header));
+                    sequence.extend_from_slice(&buf[..=i]);
+                    self.reader.consume(i + 1);
+                    self.read_malformed_sequence_tail(&mut sequence)?;
+
+                    return Err(FastaReaderError::HeaderSymbolInSequence { header, sequence });
                 }
 
                 sequence.extend_from_slice(&buf[..i]);
@@ -258,7 +325,7 @@ impl<R: Read> FastaReader<R> {
         }
 
         if sequence.is_empty() {
-            return Err(FastaReaderError::MissingSequence(header));
+            return Err(FastaReaderError::MissingSequence { header });
         }
 
         Ok(Some(Fasta { header, sequence }))
