@@ -48,6 +48,7 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Fixed
 
+- Fixed BAM encoding of empty `QNAME` and `RNAME` fields represented by `*`
 - Fixed a bug with the user-specified generic record type getting ignored in
   `SamReader`
 - Improved error message formatting in `SamOptRaw::get` and `SamOptRawView::get`

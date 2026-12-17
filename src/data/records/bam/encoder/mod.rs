@@ -86,8 +86,8 @@ impl PreparedBamRecord {
         const MAX_SAM_POS: usize = i32::MAX as usize;
 
         // Transform/filter types
-        let qname = data.qname().map(AsRef::as_ref);
-        let rname = data.rname().map(AsRef::as_ref);
+        let qname = data.qname().map(AsRef::as_ref).filter(|q| !is_missing_sam_field(q));
+        let rname = data.rname().map(AsRef::as_ref).filter(|r| !is_missing_sam_field(r));
         let seq = data.seq().map(AsRef::as_ref).filter(|s| !is_missing_sam_field(s));
         let qual = data.qual().map(AsRef::as_ref).filter(|q| !is_missing_sam_field(q));
         let mapq = data.mapq().copied().unwrap_or(255);
@@ -355,7 +355,7 @@ pub struct EncodedBamRecord {
 
 impl EncodedBamRecord {
     /// Validates and encodes a record.
-    /// 
+    ///
     /// The [`BamHeaderInfo`] used to encode must be the same as the one used by
     /// the downstream writer.
     ///
