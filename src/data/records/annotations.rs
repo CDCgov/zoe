@@ -6,77 +6,160 @@ use crate::{
 };
 use std::ops::Bound;
 
+/// Returns an iterator of the annotations present within the passed header,
+/// from left to right. Annotations are text surrounded by braces `{}`.
+///
+/// Empty annotations are included as empty strings. Text not enclosed in braces
+/// between annotations is excluded.
+///
+/// ## Errors
+///
+/// The opening braces and closing braces must correspond to each other and not
+/// be nested.
+pub fn get_annotations(header: &str) -> std::io::Result<AnnotationIter<'_>> {
+    split_annotations(header).map(|v| v.1)
+}
+
+/// Splits a passed header into the ID (before the first annotation) and an
+/// iterator of the annotations, from left to right. Annotations are text
+/// surrounded by braces `{}`.
+///
+/// Empty annotations are included as empty strings. Text not enclosed in braces
+/// between annotations is excluded. If there are no annotations, the entire
+/// header is returned as the ID.
+///
+/// ## Errors
+///
+/// The opening braces and closing braces must correspond to each other and not
+/// be nested.
+pub fn split_annotations(header: &str) -> std::io::Result<(&str, AnnotationIter<'_>)> {
+    // Find leftmost brace (beginning of annotations)
+    let Some(leftmost_brace_idx) = header.find(['}', '{']) else {
+        // No annotation is present: return empty iterator
+        return Ok((header, AnnotationIter { inner: None }));
+    };
+
+    // Confirm the leftmost brace is {, or error
+    if header[leftmost_brace_idx..].starts_with('}') {
+        return Err(std::io::Error::other(
+            "Found a closing brace before an opening brace within the header",
+        ));
+    }
+
+    // Find rightmost brace (end of annotations)
+    let Some(rightmost_brace_idx) = header.rfind(['}', '{']) else {
+        return Err(std::io::Error::other(
+            "Found an opening brace with no closing brace in the header",
+        ));
+    };
+
+    // Confirm the rightmost brace is }, or error
+    if header[rightmost_brace_idx..].starts_with('{') {
+        return Err(std::io::Error::other(
+            "Found an opening brace with no closing brace in the header",
+        ));
+    }
+
+    // Extract annotations
+    let annotations = &header[(Bound::Excluded(leftmost_brace_idx), Bound::Excluded(rightmost_brace_idx))];
+
+    // Extract ID
+    let id = &header[..leftmost_brace_idx];
+
+    Ok((
+        id,
+        AnnotationIter {
+            inner: Some(annotations),
+        },
+    ))
+}
+
+/// Truncates a passed header to exclude the annotations, returning an iterator
+/// of the annotations from left to right. Annotations are text surrounded by
+/// braces `{}`.
+///
+/// Empty annotations are included as empty strings. Text not enclosed in braces
+/// between annotations is excluded. If there are no annotations, no truncation
+/// occurs.
+///
+/// ## Limitations
+///
+/// This requires an allocation for each annotation. Consider using
+/// [`split_annotations`] if references are sufficient.
+///
+/// ## Errors
+///
+/// The opening braces and closing braces must correspond to each other and not
+/// be nested. Assuming the leftmost brace is opening and the rightmost brace is
+/// closing, any other errors appear when using the iterator. The header is
+/// truncated even if the iterator returns an error.
+pub fn split_off_annotations(header: &mut String) -> std::io::Result<AnnotationIntoIter> {
+    // Find leftmost brace (beginning of annotations)
+    let Some(leftmost_brace_idx) = header.find(['}', '{']) else {
+        // No annotation is present: No mutation and return empty iterator
+        return Ok(AnnotationIntoIter { inner: None });
+    };
+
+    // Confirm the leftmost brace is {, or error
+    if header[leftmost_brace_idx..].starts_with('}') {
+        return Err(std::io::Error::other(
+            "Found a closing brace before an opening brace within the header",
+        ));
+    }
+
+    // Find rightmost brace (end of annotations)
+    let Some(rightmost_brace_idx) = header.rfind(['}', '{']) else {
+        return Err(std::io::Error::other(
+            "Found an opening brace with no closing brace in the header",
+        ));
+    };
+
+    // Confirm the rightmost brace is }, or error
+    if header[rightmost_brace_idx..].starts_with('{') {
+        return Err(std::io::Error::other(
+            "Found an opening brace with no closing brace in the header",
+        ));
+    }
+
+    // Extract annotations
+    let annotations = header[(Bound::Excluded(leftmost_brace_idx), Bound::Excluded(rightmost_brace_idx))].to_string();
+
+    // Truncate header to before leftmost brace
+    header.truncate(leftmost_brace_idx);
+
+    Ok(AnnotationIntoIter {
+        inner: Some(annotations),
+    })
+}
+
 /// A trait providing access to annotations within a header, as well as the ID
 /// for the header (the text appearing before the first annotation).
 pub trait GetAnnotation: HeaderReadable {
     /// Returns an iterator of the annotations present within the header, from
     /// left to right. Annotations are text surrounded by braces `{}`.
     ///
-    /// Empty annotations are included as empty strings. Text not enclosed in
-    /// braces between annotations is excluded.
+    /// See the standalone [`get_annotations`] function for more details.
     ///
     /// ## Errors
     ///
     /// The opening braces and closing braces must correspond to each other and
     /// not be nested.
     fn get_annotations(&self) -> std::io::Result<AnnotationIter<'_>> {
-        self.split_annotations().map(|v| v.1)
+        get_annotations(self.header())
     }
 
     /// Splits a header into the ID (before the first annotation) and an
     /// iterator of the annotations, from left to right. Annotations are text
     /// surrounded by braces `{}`.
     ///
-    /// Empty annotations are included as empty strings. Text not enclosed in
-    /// braces between annotations is excluded. If there are no annotations, the
-    /// entire header is returned as the ID.
+    /// See the standalone [`split_annotations`] function for more details.
     ///
     /// ## Errors
     ///
     /// The opening braces and closing braces must correspond to each other and
     /// not be nested.
     fn split_annotations(&self) -> std::io::Result<(&str, AnnotationIter<'_>)> {
-        let header = self.header();
-
-        // Find leftmost brace (beginning of annotations)
-        let Some(leftmost_brace_idx) = header.find(['}', '{']) else {
-            // No annotation is present: return empty iterator
-            return Ok((header, AnnotationIter { inner: None }));
-        };
-
-        // Confirm the leftmost brace is {, or error
-        if header[leftmost_brace_idx..].starts_with('}') {
-            return Err(std::io::Error::other(
-                "Found a closing brace before an opening brace within the header",
-            ));
-        }
-
-        // Find rightmost brace (end of annotations)
-        let Some(rightmost_brace_idx) = header.rfind(['}', '{']) else {
-            return Err(std::io::Error::other(
-                "Found an opening brace with no closing brace in the header",
-            ));
-        };
-
-        // Confirm the rightmost brace is }, or error
-        if header[rightmost_brace_idx..].starts_with('{') {
-            return Err(std::io::Error::other(
-                "Found an opening brace with no closing brace in the header",
-            ));
-        }
-
-        // Extract annotations
-        let annotations = &header[(Bound::Excluded(leftmost_brace_idx), Bound::Excluded(rightmost_brace_idx))];
-
-        // Extract ID
-        let id = &header[..leftmost_brace_idx];
-
-        Ok((
-            id,
-            AnnotationIter {
-                inner: Some(annotations),
-            },
-        ))
+        split_annotations(self.header())
     }
 }
 
@@ -90,14 +173,7 @@ pub trait GetAnnotationOwned: HeaderMutable {
     /// the annotations from left to right. Annotations are text surrounded by
     /// braces `{}`.
     ///
-    /// Empty annotations are included as empty strings. Text not enclosed in
-    /// braces between annotations is excluded. If there are no annotations, no
-    /// truncation occurs.
-    ///
-    /// ## Limitations
-    ///
-    /// This requires an allocation for each annotation. Consider using
-    /// [`split_annotations`] if references are sufficient.
+    /// See the standalone [`split_off_annotations`] function for more details.
     ///
     /// ## Errors
     ///
@@ -105,53 +181,16 @@ pub trait GetAnnotationOwned: HeaderMutable {
     /// not be nested. Assuming the leftmost brace is opening and the rightmost
     /// brace is closing, any other errors appear when using the iterator. The
     /// header is truncated even if the iterator returns an error.
-    ///
-    /// [`split_annotations`]: GetAnnotation::split_annotations
     fn split_off_annotations(&mut self) -> std::io::Result<AnnotationIntoIter> {
-        let header = self.header_mut();
-
-        // Find leftmost brace (beginning of annotations)
-        let Some(leftmost_brace_idx) = header.find(['}', '{']) else {
-            // No annotation is present: No mutation and return empty iterator
-            return Ok(AnnotationIntoIter { inner: None });
-        };
-
-        // Confirm the leftmost brace is {, or error
-        if header[leftmost_brace_idx..].starts_with('}') {
-            return Err(std::io::Error::other(
-                "Found a closing brace before an opening brace within the header",
-            ));
-        }
-
-        // Find rightmost brace (end of annotations)
-        let Some(rightmost_brace_idx) = header.rfind(['}', '{']) else {
-            return Err(std::io::Error::other(
-                "Found an opening brace with no closing brace in the header",
-            ));
-        };
-
-        // Confirm the rightmost brace is }, or error
-        if header[rightmost_brace_idx..].starts_with('{') {
-            return Err(std::io::Error::other(
-                "Found an opening brace with no closing brace in the header",
-            ));
-        }
-
-        // Extract annotations
-        let annotations = header[(Bound::Excluded(leftmost_brace_idx), Bound::Excluded(rightmost_brace_idx))].to_string();
-
-        // Truncate header to before leftmost brace
-        header.truncate(leftmost_brace_idx);
-
-        Ok(AnnotationIntoIter {
-            inner: Some(annotations),
-        })
+        split_off_annotations(self.header_mut())
     }
 }
 
 impl<T: HeaderMutable> GetAnnotationOwned for T {}
 
 /// An iterator over annotations within a header, as string slices.
+///
+/// This is constructed by [`get_annotations`] and [`split_annotations`].
 pub struct AnnotationIter<'a> {
     /// The slice of the header being processed, excluding the leftmost opening
     /// brace and the rightmost closing brace.
@@ -211,6 +250,8 @@ impl<'a> Iterator for AnnotationIter<'a> {
 }
 
 /// An iterator over annotations within a header, as owned strings.
+///
+/// This is constructed by [`split_off_annotations`].
 pub struct AnnotationIntoIter {
     /// The slice of the header being processed, excluding the leftmost opening
     /// brace and the rightmost closing brace.

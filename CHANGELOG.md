@@ -15,6 +15,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
   encoded records to be written separately with `BamWriter`
 - Added `DnaDisambiguation::merge` and `DnaDisambiguation::merge_unchecked` for
   returning the proper IUPAC code to represent a given set of bases
+- Added standalone functions for annotation parsing: `get_annotations`,
+  `split_annotations`, and `split_off_annotations`
 
 ### Changed
 
