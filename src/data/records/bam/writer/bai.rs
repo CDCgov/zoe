@@ -2,8 +2,7 @@
 //! are streamed).
 
 use crate::data::{
-    bam::error::{BamEncodingError, BamError, NumberSizeTarget},
-    err::ResultWithErrorContext,
+    bam::{coordinate, error::{BamEncodingError, BamError, NumberSizeTarget}}, err::ResultWithErrorContext,
 };
 use std::{
     collections::HashMap,
@@ -222,11 +221,4 @@ impl ReferenceIndex {
         // index, so the reverse scan fills every gap.
         debug_assert!(self.linear_index.iter().all(|&offset| offset != EMPTY_LINEAR_OFFSET));
     }
-}
-
-/// Builds a sort key from a BAM reference ID and zero-based position.
-///
-/// Records without a reference ID sort after records with a reference ID.
-fn coordinate(ref_id: i32, pos0: i32) -> (u8, i32, i32) {
-    if ref_id < 0 { (1, 0, 0) } else { (0, ref_id, pos0) }
 }

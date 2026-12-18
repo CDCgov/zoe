@@ -57,6 +57,16 @@ mod get_bam_fields;
 mod header;
 pub mod writer;
 
+#[cfg(feature = "dev-bam-sorter")]
+pub mod sorter;
+
 pub use encoder::{EncodedBamRecord, encode_record};
 pub use get_bam_fields::*;
 pub use header::BamHeaderInfo;
+
+/// Builds a sort key from a BAM reference ID and zero-based position.
+///
+/// Records without a reference ID sort after records with a reference ID.
+fn coordinate(ref_id: i32, pos0: i32) -> (u8, i32, i32) {
+    if ref_id < 0 { (1, 0, 0) } else { (0, ref_id, pos0) }
+}

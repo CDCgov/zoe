@@ -61,6 +61,9 @@ dev-nucleotide-count-weight = []
 # An experimental feature specialized exposing SAM header and data readers
 dev-sam-reader-stages = []
 
+# An experimental feature for optimizing sorting BAM records
+dev-bam-sorter = []
+
 [dependencies]
 arbitrary = { version = "1", default-features = false, optional = true }
 multiversion = { version = "0.9", optional = true }
