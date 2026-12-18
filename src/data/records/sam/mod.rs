@@ -60,15 +60,17 @@ pub struct SamData {
     pub mapq:       u8,
     /// The CIGAR string holding the alignment.
     pub cigar:      Cigar,
-    /// Reference name of the mate / next read. Currently not implemented and
-    /// set to `*`.
-    rnext:          char,
-    /// Position of the mate / next read. Currently not implemented and set to
-    /// `0`.
-    pnext:          u32,
-    /// So-called "observed template length." Currently not implemented and
-    /// always set to `0`.
-    tlen:           i32,
+    /// Reference name of the mate / next read.
+    ///
+    /// If the reference name is unavailable (represented as `*` in the SAM
+    /// file), an empty string is stored. `=` means the same reference as
+    /// `rname`.
+    pub rnext:      String,
+    /// The 1-based position of the mate / next read. `0` means unavailable.
+    pub pnext:      usize,
+    /// Observed template length. `0` means unavailable or a single-segment
+    /// template.
+    pub tlen:       i32,
     /// The query sequence as stored in the SAM file.
     ///
     /// If the sequence is not available (represented as `*` in the SAM file),
@@ -94,7 +96,7 @@ impl Default for SamData {
             pos:        0,
             mapq:       255,
             cigar:      Cigar::new(),
-            rnext:      '*',
+            rnext:      String::new(),
             pnext:      0,
             tlen:       0,
             seq:        Nucleotides::new(),
@@ -165,15 +167,17 @@ pub struct SamDataView<'a> {
     /// Old style cigar format that does not include match and mismatch as
     /// separate values.
     pub cigar:      CigarView<'a>,
-    /// Reference name of the mate / next read. Currently not implemented and
-    /// set to `*`.
-    rnext:          char,
-    /// Position of the mate / next read. Currently not implemented and set to
-    /// `0`.
-    pnext:          u32,
-    /// So-called "observed template length." Currently not implemented and
-    /// always set to `0`.
-    tlen:           i32,
+    /// Reference name of the mate / next read.
+    ///
+    /// If the reference name is unavailable (represented as `*` in the SAM
+    /// file), an empty string is stored. `=` means the same reference as
+    /// `rname`.
+    pub rnext:      &'a str,
+    /// The 1-based position of the mate / next read. `0` means unavailable.
+    pub pnext:      usize,
+    /// Observed template length. `0` means unavailable or a single-segment
+    /// template.
+    pub tlen:       i32,
     /// Query sequence.
     pub seq:        NucleotidesView<'a>,
     /// Query quality scores in ASCII-encoded format with Phred Quality of +33.
@@ -192,7 +196,7 @@ impl Default for SamDataView<'_> {
             pos:        0,
             mapq:       255,
             cigar:      CigarView::new(),
-            rnext:      '*',
+            rnext:      "",
             pnext:      0,
             tlen:       0,
             seq:        NucleotidesView::new(),
@@ -245,6 +249,7 @@ impl Hash for SamDataView<'_> {
 impl SamData {
     /// Constructs a new [`SamData`] record from the corresponding fields.
     ///
+    /// RNEXT, PNEXT, and TLEN are initialized to their missing values, and
     /// `opt_fields` is set to empty.
     #[must_use]
     #[allow(clippy::too_many_arguments)]
@@ -268,7 +273,7 @@ impl SamData {
             pos,
             mapq,
             cigar,
-            rnext: '*',
+            rnext: String::new(),
             pnext: 0,
             tlen: 0,
             seq,
@@ -299,6 +304,9 @@ impl SamData {
 
 impl<'a> SamDataView<'a> {
     /// Constructs a new [`SamDataView`] record from the corresponding fields.
+    ///
+    /// RNEXT, PNEXT, and TLEN are initialized to their missing values, and
+    /// `opt_fields` is set to empty.
     #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn new(
@@ -326,7 +334,7 @@ impl<'a> SamDataView<'a> {
             pos,
             mapq,
             cigar,
-            rnext: '*',
+            rnext: "",
             pnext: 0,
             tlen: 0,
             seq,
@@ -357,8 +365,8 @@ impl<'a> SamDataView<'a> {
 
 /// Returns whether a SAM field should be treated as missing.
 ///
-/// This supports QNAME, RNAME, CIGAR (after converting to bytes), SEQ, and
-/// QUAL.
+/// This supports QNAME, RNAME, CIGAR (after converting to bytes), RNEXT, SEQ,
+/// and QUAL.
 ///
 /// *Zoe* accepts both the SAM sentinel `*` and an empty byte sequence as
 /// missing for these fields.

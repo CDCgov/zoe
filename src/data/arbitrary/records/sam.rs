@@ -29,9 +29,9 @@ impl<'a> Arbitrary<'a> for SamData {
     /// Generates an arbitrary [`SamData`] record from the given unstructured
     /// data.
     ///
-    /// This ensures that `rnext` is `*`, `pnext` is 0, and `tlen` is 0.
-    /// Optional fields are generated with [`SamOptRaw::arbitrary`] and may be
-    /// malformed.
+    /// This leaves `rnext` empty (displayed as `*`), `pnext` as 0, and `tlen`
+    /// as 0. Optional fields are generated with [`SamOptRaw::arbitrary`] and
+    /// may be malformed.
     #[inline]
     fn arbitrary(u: &mut Unstructured<'a>) -> arbitrary::Result<Self> {
         let mut data = SamData::new(
@@ -51,8 +51,9 @@ impl<'a> Arbitrary<'a> for SamData {
 
 /// Specifications for generating arbitrary [`SamData`] records.
 ///
-/// All generated records have `rnext` as `*`, `pnext` as 0, and `tlen` as 0.
-/// Optional fields are generated according to [`SamDataSpecs::opt_fields`].
+/// All generated records have an empty `rnext` (displayed as `*`), `pnext` as
+/// 0, and `tlen` as 0. Optional fields are generated according to
+/// [`SamDataSpecs::opt_fields`].
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Eq, PartialEq, Hash, Debug, Default)]
 pub struct SamDataSpecs {

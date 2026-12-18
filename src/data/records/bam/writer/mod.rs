@@ -87,10 +87,9 @@ pub use bgzf::{BlockCompressor, NoCompression};
 /// - **Flags**: Unsupported, reserved, paired-template, and mate-dependent flag
 ///   bits are cleared. The preserved bits are `0x4`, `0x10`, `0x100`, `0x200`,
 ///   `0x400`, and `0x800`. A missing CIGAR sets the unmapped flag.
-/// - **Mate information**: The `RNEXT`, `PNEXT`, and `TLEN` fields from the
-///   input are *currently* ignored; BAM records are always written with `RNEXT
-///   = -1`, `PNEXT = -1`, and `TLEN = 0`. In the future *Zoe* may implement
-///   these fields in SAM/BAM.
+/// - **Mate information**: BAM encoding of the `RNEXT`, `PNEXT`, and `TLEN`
+///   fields is not currently supported. These input fields are ignored, and
+///   BAM records are written with `RNEXT = -1`, `PNEXT = -1`, and `TLEN = 0`.
 /// - **Sequence encoding**: `U` is encoded as `T`, and unrecognized sequence
 ///   symbols are encoded as `N`. The `U` to `T` mapping is an intentional *Zoe*
 ///   choice that deviates from the SAM/BAM spec.

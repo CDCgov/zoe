@@ -9,6 +9,9 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 ### Added
 
 - Added `Alignment::map_score`
+- Added public `RNEXT`, `PNEXT`, and `TLEN` fields to `SamData` and
+  `SamDataView`, along with associated getters and mutable getters in the
+  generic SAM field traits
 - Added public `BamHeaderInfo` for building the header used by BAM encoding and
   writing. Header lines can be added with `push_header_line`
 - Added `EncodedBamRecord` as the result of `bam::encode_record`, allowing
@@ -22,6 +25,7 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Changed
 
+- SAM parsing and display now preserve and emit `RNEXT`, `PNEXT`, and `TLEN`.
 - `BamWriter` construction now uses `BamWriter::configure` followed by
   `with_compressor`, `with_bai`, and either
   `open_path` or `open_writer`.

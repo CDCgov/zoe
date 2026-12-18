@@ -21,6 +21,10 @@ use crate::data::{
 /// - [`OptFields`] implements [`ToOptFieldsIterator`], such as [`SamOptRaw`],
 ///   [`SamOptRawView`], or `[SamOptField]`
 ///
+/// RNEXT, PNEXT, and TLEN may be provided by a record implementing
+/// [`GetSamFields`], but BAM encoding of these fields is not currently
+/// supported.
+///
 /// [`encode_record`]: crate::data::records::bam::encoder::encode_record
 /// [`Qname`]: GetSamFields::Qname
 /// [`Rname`]: GetSamFields::Rname

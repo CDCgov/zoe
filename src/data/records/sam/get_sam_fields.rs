@@ -18,11 +18,10 @@ use std::{io::ErrorKind, str::FromStr};
 /// data or [`EncodeBamFields`] for the purpose of writing BAM data.
 ///
 /// Implementing this trait involves specifying the type used to store each
-/// field as well as providing getters for those fields. The generics allow any
-/// types to be used, thereby enabling owned and view types, parsed and unparsed
-/// types, and *Zoe* and foreign types to all be compatible. For example,
-/// implementors could use [`Cigar`], [`CigarView`], [`AlignmentStates`], or
-/// [`String`] for the CIGAR field.
+/// field as well as providing getters for those fields. The generics allow
+/// owned and view types, parsed and unparsed types, and *Zoe* and foreign
+/// types to all be compatible. For example, implementors could use [`Cigar`],
+/// [`CigarView`], [`AlignmentStates`], or [`String`] for the CIGAR field.
 ///
 /// To support writing to a SAM file, ensure all associated types implement
 /// [`Display`] (see [`DisplaySamFields`]). To support writing to a BAM file,
@@ -66,6 +65,15 @@ pub trait GetSamFields {
     /// [`AlignmentStates`]: crate::alignment::AlignmentStates
     type Cigar;
 
+    /// The type stored for RNEXT, such as [`String`] or `&str`.
+    type Rnext;
+
+    /// The type stored for PNEXT, typically `usize`.
+    type Pnext;
+
+    /// The type stored for TLEN, typically `i32`.
+    type Tlen;
+
     /// The type stored for SEQ, such as [`Nucleotides`] or [`NucleotidesView`].
     type Seq;
 
@@ -97,6 +105,15 @@ pub trait GetSamFields {
     /// Returns the CIGAR field if it is present in the struct.
     fn cigar(&self) -> Option<&Self::Cigar>;
 
+    /// Returns the RNEXT field if it is contained in the struct.
+    fn rnext(&self) -> Option<&Self::Rnext>;
+
+    /// Returns the PNEXT field if it is contained in the struct.
+    fn pnext(&self) -> Option<&Self::Pnext>;
+
+    /// Returns the TLEN field if it is contained in the struct.
+    fn tlen(&self) -> Option<&Self::Tlen>;
+
     /// Returns the SEQ field if it is present in the struct.
     fn seq(&self) -> Option<&Self::Seq>;
 
@@ -117,6 +134,9 @@ where
     type Pos = T::Pos;
     type Mapq = T::Mapq;
     type Cigar = T::Cigar;
+    type Rnext = T::Rnext;
+    type Pnext = T::Pnext;
+    type Tlen = T::Tlen;
     type Seq = T::Seq;
     type Qual = T::Qual;
     type OptFields = T::OptFields;
@@ -152,6 +172,21 @@ where
     }
 
     #[inline]
+    fn rnext(&self) -> Option<&Self::Rnext> {
+        (*self).rnext()
+    }
+
+    #[inline]
+    fn pnext(&self) -> Option<&Self::Pnext> {
+        (*self).pnext()
+    }
+
+    #[inline]
+    fn tlen(&self) -> Option<&Self::Tlen> {
+        (*self).tlen()
+    }
+
+    #[inline]
     fn seq(&self) -> Option<&Self::Seq> {
         (*self).seq()
     }
@@ -174,6 +209,9 @@ impl GetSamFields for SamData {
     type Pos = usize;
     type Mapq = u8;
     type Cigar = Cigar;
+    type Rnext = String;
+    type Pnext = usize;
+    type Tlen = i32;
     type Seq = Nucleotides;
     type Qual = QualityScores;
     type OptFields = SamOptRaw;
@@ -209,6 +247,21 @@ impl GetSamFields for SamData {
     }
 
     #[inline]
+    fn rnext(&self) -> Option<&String> {
+        Some(&self.rnext)
+    }
+
+    #[inline]
+    fn pnext(&self) -> Option<&usize> {
+        Some(&self.pnext)
+    }
+
+    #[inline]
+    fn tlen(&self) -> Option<&i32> {
+        Some(&self.tlen)
+    }
+
+    #[inline]
     fn seq(&self) -> Option<&Nucleotides> {
         Some(&self.seq)
     }
@@ -231,6 +284,9 @@ impl<'a> GetSamFields for SamDataView<'a> {
     type Pos = usize;
     type Mapq = u8;
     type Cigar = CigarView<'a>;
+    type Rnext = &'a str;
+    type Pnext = usize;
+    type Tlen = i32;
     type Seq = NucleotidesView<'a>;
     type Qual = QualityScoresView<'a>;
     type OptFields = SamOptRawView<'a>;
@@ -263,6 +319,21 @@ impl<'a> GetSamFields for SamDataView<'a> {
     #[inline]
     fn cigar(&self) -> Option<&CigarView<'a>> {
         Some(&self.cigar)
+    }
+
+    #[inline]
+    fn rnext(&self) -> Option<&&'a str> {
+        Some(&self.rnext)
+    }
+
+    #[inline]
+    fn pnext(&self) -> Option<&usize> {
+        Some(&self.pnext)
+    }
+
+    #[inline]
+    fn tlen(&self) -> Option<&i32> {
+        Some(&self.tlen)
     }
 
     #[inline]
@@ -308,6 +379,15 @@ pub trait GetSamFieldsMut: GetSamFields {
     /// Returns the CIGAR field if it is present in the struct.
     fn cigar_mut(&mut self) -> Option<&mut Self::Cigar>;
 
+    /// Returns the RNEXT field if it is contained in the struct.
+    fn rnext_mut(&mut self) -> Option<&mut Self::Rnext>;
+
+    /// Returns the PNEXT field if it is contained in the struct.
+    fn pnext_mut(&mut self) -> Option<&mut Self::Pnext>;
+
+    /// Returns the TLEN field if it is contained in the struct.
+    fn tlen_mut(&mut self) -> Option<&mut Self::Tlen>;
+
     /// Returns the SEQ field if it is present in the struct.
     fn seq_mut(&mut self) -> Option<&mut Self::Seq>;
 
@@ -347,6 +427,21 @@ impl GetSamFieldsMut for SamData {
     #[inline]
     fn cigar_mut(&mut self) -> Option<&mut Self::Cigar> {
         Some(&mut self.cigar)
+    }
+
+    #[inline]
+    fn rnext_mut(&mut self) -> Option<&mut Self::Rnext> {
+        Some(&mut self.rnext)
+    }
+
+    #[inline]
+    fn pnext_mut(&mut self) -> Option<&mut Self::Pnext> {
+        Some(&mut self.pnext)
+    }
+
+    #[inline]
+    fn tlen_mut(&mut self) -> Option<&mut Self::Tlen> {
+        Some(&mut self.tlen)
     }
 
     #[inline]
@@ -423,6 +518,9 @@ pub trait ParseSamFields:
         Pos: TryFrom<UnparsedPos<'a>, Error: Into<ErrorWithContext>>,
         Mapq: TryFrom<UnparsedMapq<'a>, Error: Into<ErrorWithContext>>,
         Cigar: TryFrom<UnparsedCigar<'a>, Error: Into<ErrorWithContext>>,
+        Rnext: TryFrom<UnparsedRnext<'a>, Error: Into<ErrorWithContext>>,
+        Pnext: TryFrom<UnparsedPnext<'a>, Error: Into<ErrorWithContext>>,
+        Tlen: TryFrom<UnparsedTlen<'a>, Error: Into<ErrorWithContext>>,
         Seq: TryFrom<UnparsedSeq<'a>, Error: Into<ErrorWithContext>>,
         Qual: TryFrom<UnparsedQual<'a>, Error: Into<ErrorWithContext>>,
         OptFields: TryFrom<UnparsedOptFields<'a>, Error: Into<ErrorWithContext>>,
@@ -450,7 +548,7 @@ pub trait ParseSamFields:
             ));
         }
 
-        let [qname, flag, rname, pos, mapq, cigar, _, _, _, seq, qual, opt] = parts;
+        let [qname, flag, rname, pos, mapq, cigar, rnext, pnext, tlen, seq, qual, opt] = parts;
         let opt = (num_fields == 12).then_some(opt);
 
         let mut out = Self::default();
@@ -477,6 +575,18 @@ pub trait ParseSamFields:
 
         if let Some(cigar_field) = out.cigar_mut() {
             *cigar_field = UnparsedCigar(cigar).try_into().map_err(Into::into)?;
+        }
+
+        if let Some(rnext_field) = out.rnext_mut() {
+            *rnext_field = UnparsedRnext(rnext).try_into().map_err(Into::into)?;
+        }
+
+        if let Some(pnext_field) = out.pnext_mut() {
+            *pnext_field = UnparsedPnext(pnext).try_into().map_err(Into::into)?;
+        }
+
+        if let Some(tlen_field) = out.tlen_mut() {
+            *tlen_field = UnparsedTlen(tlen).try_into().map_err(Into::into)?;
         }
 
         if let Some(seq_field) = out.seq_mut() {
@@ -506,6 +616,9 @@ impl<T> ParseSamFields for T where
             Pos: TryFrom<UnparsedPos<'a>, Error: Into<ErrorWithContext>>,
             Mapq: TryFrom<UnparsedMapq<'a>, Error: Into<ErrorWithContext>>,
             Cigar: TryFrom<UnparsedCigar<'a>, Error: Into<ErrorWithContext>>,
+            Rnext: TryFrom<UnparsedRnext<'a>, Error: Into<ErrorWithContext>>,
+            Pnext: TryFrom<UnparsedPnext<'a>, Error: Into<ErrorWithContext>>,
+            Tlen: TryFrom<UnparsedTlen<'a>, Error: Into<ErrorWithContext>>,
             Seq: TryFrom<UnparsedSeq<'a>, Error: Into<ErrorWithContext>>,
             Qual: TryFrom<UnparsedQual<'a>, Error: Into<ErrorWithContext>>,
             OptFields: TryFrom<UnparsedOptFields<'a>, Error: Into<ErrorWithContext>>,
@@ -536,6 +649,18 @@ pub struct UnparsedMapq<'a>(&'a str);
 /// An unparsed CIGAR field, used as a helper for [`ParseSamFields`].
 #[derive(Copy, Clone)]
 pub struct UnparsedCigar<'a>(&'a str);
+
+/// An unparsed RNEXT field, used as a helper for [`ParseSamFields`].
+#[derive(Copy, Clone)]
+pub struct UnparsedRnext<'a>(&'a str);
+
+/// An unparsed PNEXT field, used as a helper for [`ParseSamFields`].
+#[derive(Copy, Clone)]
+pub struct UnparsedPnext<'a>(&'a str);
+
+/// An unparsed TLEN field, used as a helper for [`ParseSamFields`].
+#[derive(Copy, Clone)]
+pub struct UnparsedTlen<'a>(&'a str);
 
 /// An unparsed SEQ field, used as a helper for [`ParseSamFields`].
 #[derive(Copy, Clone)]
@@ -601,6 +726,36 @@ impl<'a> UnparsedMapq<'a> {
 }
 
 impl<'a> UnparsedCigar<'a> {
+    /// Returns the inner [`str`], for use when implementing a conversion from
+    /// this to a custom type.
+    #[inline]
+    #[must_use]
+    pub fn as_str(self) -> &'a str {
+        self.0
+    }
+}
+
+impl<'a> UnparsedRnext<'a> {
+    /// Returns the inner [`str`], for use when implementing a conversion from
+    /// this to a custom type.
+    #[inline]
+    #[must_use]
+    pub fn as_str(self) -> &'a str {
+        self.0
+    }
+}
+
+impl<'a> UnparsedPnext<'a> {
+    /// Returns the inner [`str`], for use when implementing a conversion from
+    /// this to a custom type.
+    #[inline]
+    #[must_use]
+    pub fn as_str(self) -> &'a str {
+        self.0
+    }
+}
+
+impl<'a> UnparsedTlen<'a> {
     /// Returns the inner [`str`], for use when implementing a conversion from
     /// this to a custom type.
     #[inline]
@@ -766,6 +921,57 @@ impl TryFrom<UnparsedCigar<'_>> for AlignmentStates {
         value
             .try_into()
             .with_context(|| format!("Failed to parse CIGAR field: '{value}'"))
+            .map_err(Into::into)
+    }
+}
+
+impl From<UnparsedRnext<'_>> for String {
+    #[inline]
+    fn from(value: UnparsedRnext<'_>) -> Self {
+        if is_missing_sam_field(value.0) {
+            String::new()
+        } else {
+            value.0.to_string()
+        }
+    }
+}
+
+impl From<UnparsedPnext<'_>> for String {
+    #[inline]
+    fn from(value: UnparsedPnext<'_>) -> Self {
+        value.0.to_string()
+    }
+}
+
+impl TryFrom<UnparsedPnext<'_>> for usize {
+    type Error = std::io::Error;
+
+    #[inline]
+    fn try_from(value: UnparsedPnext<'_>) -> std::io::Result<Self> {
+        value
+            .0
+            .parse()
+            .with_context(|| format!("Failed to parse PNEXT field: '{}'", value.0))
+            .map_err(Into::into)
+    }
+}
+
+impl From<UnparsedTlen<'_>> for String {
+    #[inline]
+    fn from(value: UnparsedTlen) -> Self {
+        value.0.to_string()
+    }
+}
+
+impl TryFrom<UnparsedTlen<'_>> for i32 {
+    type Error = std::io::Error;
+
+    #[inline]
+    fn try_from(value: UnparsedTlen<'_>) -> std::io::Result<Self> {
+        value
+            .0
+            .parse()
+            .with_context(|| format!("Failed to parse TLEN field: '{}'", value.0))
             .map_err(Into::into)
     }
 }

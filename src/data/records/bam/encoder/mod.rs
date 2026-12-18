@@ -200,14 +200,14 @@ impl PreparedBamRecord {
     /// Returns an error if the total block size overflows BAM's representable
     /// limits.
     pub(super) fn encode(&self) -> Result<Vec<u8>, BamRecordError> {
-        /// Placeholder mate reference ID written because *Zoe* does not
-        /// currently preserve SAM `RNEXT`.
+        /// Placeholder mate reference ID because BAM encoding of `RNEXT` is
+        /// not currently supported.
         const RNEXT: i32 = -1;
-        /// Placeholder mate position written because *Zoe* does not currently
-        /// preserve SAM `PNEXT`.
+        /// Placeholder mate position because BAM encoding of `PNEXT` is not
+        /// currently supported.
         const PNEXT: i32 = -1;
-        /// Placeholder template length written because *Zoe* does not currently
-        /// preserve SAM `TLEN`.
+        /// Placeholder template length because BAM encoding of `TLEN` is not
+        /// currently supported.
         const TLEN: i32 = 0;
         /// Total length of BAM fields with fixed length `refID` through `tlen`.
         const BAM_RECORD_CORE_SIZE: usize = 32;
@@ -253,7 +253,7 @@ impl PreparedBamRecord {
         buf.extend_from_slice(&self.n_cigar_op.to_le_bytes());
         buf.extend_from_slice(&self.flag.0.to_le_bytes());
         buf.extend_from_slice(&self.l_seq.to_le_bytes());
-        // RNEXT, PNEXT, and TLEN are not populated yet.
+        // BAM encoding of RNEXT, PNEXT, and TLEN is not supported.
         buf.extend_from_slice(&RNEXT.to_le_bytes());
         buf.extend_from_slice(&PNEXT.to_le_bytes());
         buf.extend_from_slice(&TLEN.to_le_bytes());

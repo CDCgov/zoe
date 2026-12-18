@@ -17,6 +17,8 @@ impl SamData {
     /// as the other provided fields. The score is included as a field under the
     /// tag `AS`.
     ///
+    /// RNEXT, PNEXT, and TLEN are initialized to their missing values.
+    ///
     /// For the opposite transformation, see [`SamData::to_alignment`].
     #[inline]
     #[must_use]
@@ -46,7 +48,7 @@ impl SamData {
             pos,
             mapq,
             cigar,
-            rnext: '*',
+            rnext: String::new(),
             pnext: 0,
             tlen: 0,
             seq,

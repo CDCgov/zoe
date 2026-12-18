@@ -18,6 +18,9 @@ pub trait DisplaySamFields:
         Pos: Display,
         Mapq: Display,
         Cigar: Display,
+        Rnext: Display,
+        Pnext: Display,
+        Tlen: Display,
         Seq: Display,
         Qual: Display,
         OptFields: Display,
@@ -38,6 +41,9 @@ where
     R::Pos: Display,
     R::Mapq: Display,
     R::Cigar: Display,
+    R::Rnext: Display,
+    R::Pnext: Display,
+    R::Tlen: Display,
     R::Seq: Display,
     R::Qual: Display,
     R::OptFields: Display,
@@ -61,7 +67,7 @@ where
 /// - SEQ: `*`
 /// - QUAL: `*`
 ///
-/// Empty QNAME, RNAME, CIGAR, SEQ, and QUAL also use the above defaults.
+/// Empty QNAME, RNAME, CIGAR, RNEXT, SEQ, and QUAL also use the above defaults.
 pub struct SamFieldsDisplay<T>(T);
 
 impl<T: DisplaySamFields> Display for SamFieldsDisplay<T> {
@@ -84,7 +90,13 @@ impl<T: DisplaySamFields> Display for SamFieldsDisplay<T> {
         self.0.mapq().display_or("255").fmt(&mut f)?;
         f.write_char('\t')?;
         self.0.cigar().display_or_star().fmt(&mut f)?;
-        f.write_str("\t*\t0\t0\t")?;
+        f.write_char('\t')?;
+        self.0.rnext().display_or_star().fmt(&mut f)?;
+        f.write_char('\t')?;
+        self.0.pnext().display_or("0").fmt(&mut f)?;
+        f.write_char('\t')?;
+        self.0.tlen().display_or("0").fmt(&mut f)?;
+        f.write_char('\t')?;
         self.0.seq().display_or_star().fmt(&mut f)?;
         f.write_char('\t')?;
         self.0.qual().display_or_star().fmt(&mut f)?;
