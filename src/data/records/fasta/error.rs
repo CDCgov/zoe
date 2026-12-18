@@ -1,8 +1,10 @@
 use crate::data::err::impl_err_conv;
 use std::{error::Error, fmt::Display};
 
-/// An error for [`FastaReader`], holding either an IO error or an error for a
-/// malformed record.
+/// An error for [`FastaReader`], holding either an IO error
+/// or an error for a malformed record.
+/// 
+/// [`FastaReader`]: crate::data::records::fasta::FastaReader
 #[derive(Debug)]
 pub enum FastaReaderError {
     /// An IO error from the underlying reader.
