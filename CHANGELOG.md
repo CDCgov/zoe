@@ -17,6 +17,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
   returning the proper IUPAC code to represent a given set of bases
 - Added standalone functions for annotation parsing: `get_annotations`,
   `split_annotations`, and `split_off_annotations`
+- Added `from_parts` for re-creating a `ByteIndexCounts` struct from its inner
+  array and `ByteIndexMap`
 
 ### Changed
 

@@ -34,6 +34,12 @@ impl<T: Uint, const S: usize> ByteIndexCounts<T, S> {
         self.inner
     }
 
+    /// Creates a [`ByteIndexCounts`] from the underlying mapping and inner
+    /// array.
+    pub fn from_parts(mapping: &'static ByteIndexMap<S>, inner: [T; S]) -> Self {
+        Self { mapping, inner }
+    }
+
     /// Retrieves the count of a byte.
     ///
     /// ## Panics
