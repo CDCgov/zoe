@@ -81,7 +81,7 @@ impl<R: Read> FastaReader<R> {
     pub fn from_bufreader(mut reader: BufReader<R>) -> Result<Self, OpenReaderError> {
         if reader.fill_buf()?.is_empty() {
             return Err(OpenReaderError::EmptyFile {
-                data: "FASTA",
+                data: Some("FASTA"),
                 path: None,
             });
         }

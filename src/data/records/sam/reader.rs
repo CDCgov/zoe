@@ -110,7 +110,10 @@ impl<R: Read> SamReader<R> {
     /// Will return `Err` if the input data is empty or an IO error occurs.
     pub fn from_bufreader(mut reader: BufReader<R>) -> Result<Self, OpenReaderError> {
         if reader.fill_buf()?.is_empty() {
-            return Err(OpenReaderError::EmptyFile { data: "SAM", path: None });
+            return Err(OpenReaderError::EmptyFile {
+                data: Some("SAM"),
+                path: None,
+            });
         }
 
         Ok(SamReader {

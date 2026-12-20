@@ -13,7 +13,13 @@ pub enum OpenReaderError {
     /// An IO error, such as a missing file or insufficient permissions.
     Io(std::io::Error),
     /// The file did not contain any data of the specified type.
-    EmptyFile { data: &'static str, path: Option<PathBuf> },
+    EmptyFile {
+        /// The type of data expected. If `None`, no assumptions on the data
+        /// format were made.
+        data: Option<&'static str>,
+        /// The path being opened, if available.
+        path: Option<PathBuf>,
+    },
 }
 
 impl OpenReaderError {
@@ -37,8 +43,19 @@ impl Display for OpenReaderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             OpenReaderError::Io(error) => error.fmt(f),
-            OpenReaderError::EmptyFile { data, path: None } => write!(f, "No {data} data was found"),
-            OpenReaderError::EmptyFile { data, path: Some(path) } => {
+            OpenReaderError::EmptyFile { data: None, path: None } => write!(f, "No data was found"),
+            OpenReaderError::EmptyFile {
+                data: Some(data),
+                path: None,
+            } => write!(f, "No {data} data was found"),
+            OpenReaderError::EmptyFile {
+                data: None,
+                path: Some(path),
+            } => write!(f, "No data was found at: '{path}'", path = path.display()),
+            OpenReaderError::EmptyFile {
+                data: Some(data),
+                path: Some(path),
+            } => {
                 write!(f, "No {data} data was found at: '{path}'", path = path.display())
             }
         }

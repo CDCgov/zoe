@@ -69,7 +69,7 @@ impl<R: Read> FastQReader<R> {
     pub fn from_bufreader(mut reader: BufReader<R>) -> Result<Self, OpenReaderError> {
         if reader.retrying_fill_buf()?.is_empty() {
             return Err(OpenReaderError::EmptyFile {
-                data: "FASTQ",
+                data: Some("FASTQ"),
                 path: None,
             });
         }
