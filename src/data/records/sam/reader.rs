@@ -3,6 +3,7 @@
 use crate::{
     data::{
         err::ResultWithErrorContext,
+        records::OpenReaderError,
         sam::{ParseSamFields, SamData},
     },
     unwrap_or_return_some_err,
@@ -10,7 +11,7 @@ use crate::{
 use std::{
     fmt::Display,
     fs::File,
-    io::{BufRead, BufReader, Error as IOError, ErrorKind, Read},
+    io::{BufRead, BufReader, Read},
     marker::PhantomData,
     path::Path,
 };
@@ -98,7 +99,7 @@ impl<R: Read> SamReader<R> {
     /// ## Errors
     ///
     /// Will return `Err` if the input data is empty or an IO error occurs.
-    pub fn from_readable(read: R) -> std::io::Result<Self> {
+    pub fn from_readable(read: R) -> Result<Self, OpenReaderError> {
         SamReader::from_bufreader(BufReader::new(read))
     }
 
@@ -107,9 +108,9 @@ impl<R: Read> SamReader<R> {
     /// ## Errors
     ///
     /// Will return `Err` if the input data is empty or an IO error occurs.
-    pub fn from_bufreader(mut reader: BufReader<R>) -> std::io::Result<Self> {
+    pub fn from_bufreader(mut reader: BufReader<R>) -> Result<Self, OpenReaderError> {
         if reader.fill_buf()?.is_empty() {
-            return Err(IOError::new(ErrorKind::InvalidData, "No SAM data was found!"));
+            return Err(OpenReaderError::EmptyFile { data: "SAM", path: None });
         }
 
         Ok(SamReader {
@@ -150,12 +151,15 @@ impl SamReader<File> {
     /// Will return `Err` if the path does not exist, if there are insufficient
     /// permissions to read from it, or if it contains no data. The path is
     /// included in the error message.
-    pub fn from_path<P>(path: P) -> Result<Self, std::io::Error>
+    pub fn from_path<P>(path: P) -> Result<Self, OpenReaderError>
     where
         P: AsRef<Path>, {
         let path = path.as_ref();
-        let file = File::open(path).with_path_context("Failed to open path", path)?;
-        Ok(Self::from_readable(file).with_path_context("Failed to read data at path", path)?)
+        let file = File::open(path)
+            .with_path_context("Failed to open path", path)
+            .map_err(std::io::Error::from)?;
+
+        Self::from_readable(file).map_err(|err| err.with_path_context(path))
     }
 }
 
@@ -270,7 +274,7 @@ impl<R: Read, T: ParseSamFields> Iterator for SamDataReader<R, T> {
 
         if line.starts_with('@') {
             Some(Err(std::io::Error::new(
-                ErrorKind::InvalidData,
+                std::io::ErrorKind::InvalidData,
                 "Found an unexpected SAM header line starting with '@'",
             )))
         } else {

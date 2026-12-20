@@ -4,10 +4,11 @@ use zoe::data::{
         error::BamError,
         writer::{BamWriter, BlockCompressor},
     },
+    err::ErrorWithContext,
     sam::{SamDataSort, SamReader, SamRow},
 };
 
-fn main() -> Result<(), BamError> {
+fn main() -> Result<(), ErrorWithContext> {
     let sam_path = "examples/example.sam";
     let bam_path = "examples/example.bam";
     let bai_path = "examples/example.bai";
@@ -40,7 +41,10 @@ fn main() -> Result<(), BamError> {
     for record in &sam_records {
         bam_writer.write_record(record)?;
     }
-    bam_writer.finish()
+
+    bam_writer.finish()?;
+
+    Ok(())
 }
 
 struct CustomCompressor;

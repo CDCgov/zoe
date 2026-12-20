@@ -3,13 +3,16 @@ use crate::{
     data::{
         err::ResultWithErrorContext,
         fasta::{Fasta, FastaReaderError},
-        records::reader_utils::{BufReadExtension, FusedBufReader},
+        records::{
+            OpenReaderError,
+            reader_utils::{BufReadExtension, FusedBufReader},
+        },
     },
     search::{ByteSubstring, position_by_byte3},
 };
 use std::{
     fs::File,
-    io::{BufRead, BufReader, ErrorKind, Read},
+    io::{BufRead, BufReader, Read},
     iter::FusedIterator,
     path::Path,
 };
@@ -62,7 +65,7 @@ impl<R: Read> FastaReader<R> {
     /// Will return `Err` if the input data is empty or an IO error occurs.
     ///
     /// [`Read`]: std::io::Read
-    pub fn from_readable(read: R) -> std::io::Result<Self> {
+    pub fn from_readable(read: R) -> Result<Self, OpenReaderError> {
         FastaReader::from_bufreader(BufReader::new(read))
     }
 
@@ -75,9 +78,12 @@ impl<R: Read> FastaReader<R> {
     /// ## Errors
     ///
     /// Will return `Err` if the input data is empty or an IO error occurs.
-    pub fn from_bufreader(mut reader: BufReader<R>) -> std::io::Result<Self> {
+    pub fn from_bufreader(mut reader: BufReader<R>) -> Result<Self, OpenReaderError> {
         if reader.fill_buf()?.is_empty() {
-            return Err(std::io::Error::new(ErrorKind::InvalidData, "No FASTA data was found!"));
+            return Err(OpenReaderError::EmptyFile {
+                data: "FASTA",
+                path: None,
+            });
         }
 
         Ok(FastaReader {
@@ -165,12 +171,15 @@ impl FastaReader<File> {
     /// Will return `Err` if the path does not exist, if there are insufficient
     /// permissions to read from it, or if it contains no data. The path is
     /// included in the error message.
-    pub fn from_path<P>(path: P) -> std::io::Result<FastaReader<File>>
+    pub fn from_path<P>(path: P) -> Result<FastaReader<File>, OpenReaderError>
     where
         P: AsRef<Path>, {
         let path = path.as_ref();
-        let file = File::open(path).with_path_context("Failed to open path", path)?;
-        Ok(Self::from_readable(file).with_path_context("Failed to read data at path", path)?)
+        let file = File::open(path)
+            .with_path_context("Failed to open path", path)
+            .map_err(std::io::Error::from)?;
+
+        Self::from_readable(file).map_err(|err| err.with_path_context(path))
     }
 }
 

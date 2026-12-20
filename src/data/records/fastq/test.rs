@@ -93,7 +93,7 @@ fn empty_file() {
 
     assert_eq!(
         FastQReader::from_readable(Cursor::new("")).err().unwrap().to_string(),
-        "No FASTQ data was found!"
+        "No FASTQ data was found"
     );
 }
 

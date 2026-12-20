@@ -53,6 +53,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
   The error type can be converted into `std::io::Error` with `Into::into` or the
   `?` operator
 - Reduced allocations and improved runtime of `SamReader`
+- Constructors for record readers now return `OpenReaderError` to allow users to
+  handle empty file errors
 
 ### Fixed
 

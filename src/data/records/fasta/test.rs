@@ -33,7 +33,7 @@ fn empty_file() {
     assert!(reader.next().is_none());
 
     let res = FastaReader::from_readable(Cursor::new(""));
-    assert_eq!(res.unwrap_err().to_string(), "No FASTA data was found!");
+    assert_eq!(res.unwrap_err().to_string(), "No FASTA data was found");
 }
 
 #[test]

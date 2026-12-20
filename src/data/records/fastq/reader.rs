@@ -1,13 +1,16 @@
 use crate::{
     data::{
         err::ResultWithErrorContext,
-        records::reader_utils::{BufReadExtension, FusedBufReader},
+        records::{
+            OpenReaderError,
+            reader_utils::{BufReadExtension, FusedBufReader},
+        },
     },
     prelude::*,
 };
 use std::{
     fs::File,
-    io::{BufRead, BufReader, Error as IOError, ErrorKind, Read},
+    io::{BufRead, BufReader, ErrorKind, Read},
     iter::FusedIterator,
     path::Path,
 };
@@ -50,7 +53,7 @@ impl<R: Read> FastQReader<R> {
     /// ## Errors
     ///
     /// Will return `Err` if the input data is empty or an IO error occurs.
-    pub fn from_readable(read: R) -> std::io::Result<Self> {
+    pub fn from_readable(read: R) -> Result<Self, OpenReaderError> {
         FastQReader::from_bufreader(BufReader::new(read))
     }
 
@@ -63,9 +66,12 @@ impl<R: Read> FastQReader<R> {
     /// ## Errors
     ///
     /// Will return `Err` if the input data is empty or an IO error occurs.
-    pub fn from_bufreader(mut reader: BufReader<R>) -> std::io::Result<Self> {
+    pub fn from_bufreader(mut reader: BufReader<R>) -> Result<Self, OpenReaderError> {
         if reader.retrying_fill_buf()?.is_empty() {
-            return Err(IOError::new(ErrorKind::InvalidData, "No FASTQ data was found!"));
+            return Err(OpenReaderError::EmptyFile {
+                data: "FASTQ",
+                path: None,
+            });
         }
 
         Ok(FastQReader {
@@ -87,12 +93,15 @@ impl FastQReader<std::fs::File> {
     /// Will return `Err` if the path does not exist, if there are insufficient
     /// permissions to read from it, or if it contains no data. The path is
     /// included in the error message.
-    pub fn from_path<P>(path: P) -> Result<FastQReader<File>, std::io::Error>
+    pub fn from_path<P>(path: P) -> Result<FastQReader<File>, OpenReaderError>
     where
         P: AsRef<Path>, {
         let path = path.as_ref();
-        let file = File::open(path).with_path_context("Failed to open path", path)?;
-        Ok(Self::from_readable(file).with_path_context("Failed to read data at path", path)?)
+        let file = File::open(path)
+            .with_path_context("Failed to open path", path)
+            .map_err(std::io::Error::from)?;
+
+        Self::from_readable(file).map_err(|err| err.with_path_context(path))
     }
 }
 
@@ -124,7 +133,7 @@ impl<R: Read> FastQReader<R> {
             // infinite loops, in the case of an improperly used reader)
             self.reader.skip_until(b'\n')?;
 
-            return Err(IOError::new(
+            return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 "Missing '@' symbol at header line beginning! Ensure that the FASTQ file is not multi-line.",
             ));
@@ -136,16 +145,16 @@ impl<R: Read> FastQReader<R> {
         let header = self.reader.read_line_owned(0)?;
 
         if header.is_empty() {
-            return Err(IOError::new(ErrorKind::InvalidData, "Missing FASTQ header!"));
+            return Err(std::io::Error::new(ErrorKind::InvalidData, "Missing FASTQ header!"));
         }
 
-        let header = String::from_utf8(header).map_err(|err| IOError::new(ErrorKind::InvalidData, err))?;
+        let header = String::from_utf8(header).map_err(|err| std::io::Error::new(ErrorKind::InvalidData, err))?;
 
         // Read sequence directly into Vec
         let sequence = self.reader.read_line_owned(0)?;
 
         if sequence.is_empty() {
-            return Err(IOError::new(
+            return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 format!("Missing FASTQ sequence! See header: {header}"),
             ));
@@ -161,7 +170,7 @@ impl<R: Read> FastQReader<R> {
         self.reader.skip_until(b'\n')?;
 
         if plus_marker != Some(b'+') {
-            return Err(IOError::new(
+            return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 format!("Missing '+' line! Ensure that the FASTQ file is not multi-line. See header: {header}"),
             ));
@@ -175,13 +184,13 @@ impl<R: Read> FastQReader<R> {
 
         if quality.len() != sequence.len() {
             if quality.is_empty() {
-                return Err(IOError::new(
+                return Err(std::io::Error::new(
                     ErrorKind::InvalidData,
                     format!("Missing FASTQ quality scores! See header: {header}"),
                 ));
             }
 
-            return Err(IOError::new(
+            return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
                 format!(
                     "Sequence and quality score length mismatch ({s} ≠ {q})! See: {header}",

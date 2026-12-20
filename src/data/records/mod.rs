@@ -11,8 +11,10 @@ pub mod fastq;
 pub mod sam;
 
 mod annotations;
+mod error;
 mod getter_traits;
 mod reader_utils;
 
 pub use annotations::*;
+pub use error::*;
 pub use getter_traits::*;
