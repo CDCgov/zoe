@@ -23,10 +23,10 @@ pub enum OpenReaderError {
 }
 
 impl OpenReaderError {
-    /// Adds path context to the [`OpenReaderError`], either by adding context
-    /// to [`Self::Io`] or populating/overwriting the field in
-    /// [`Self::EmptyFile`].
-    pub(crate) fn with_path_context(self, path: &Path) -> Self {
+    /// Adds a path to the [`OpenReaderError`], either by adding context to
+    /// [`Self::Io`] or populating/overwriting the field in [`Self::EmptyFile`].
+    #[must_use]
+    pub fn with_path(self, path: &Path) -> Self {
         match self {
             OpenReaderError::Io(err) => {
                 OpenReaderError::Io(err.with_path_context("Failed to read data at path", path).into())

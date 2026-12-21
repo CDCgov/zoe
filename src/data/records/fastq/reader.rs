@@ -101,7 +101,7 @@ impl FastQReader<std::fs::File> {
             .with_path_context("Failed to open path", path)
             .map_err(std::io::Error::from)?;
 
-        Self::from_readable(file).map_err(|err| err.with_path_context(path))
+        Self::from_readable(file).map_err(|err| err.with_path(path))
     }
 }
 
