@@ -178,6 +178,8 @@ impl<R: Read, T: ParseSamFields> SamReader<R, T> {
     /// first data record.
     ///
     /// If the header lines must be read, use [`read_header`] instead.
+    /// [`read_header`] also validates that the lines are valid UTF-8, but this
+    /// method does not.
     ///
     /// ## Errors
     ///
@@ -185,11 +187,18 @@ impl<R: Read, T: ParseSamFields> SamReader<R, T> {
     ///
     /// [`read_header`]: SamReader::read_header
     pub fn skip_header(&mut self) -> std::io::Result<()> {
-        use crate::iter_utils::ProcessResultsExt;
+        use crate::data::records::reader_utils::BufReadExtension;
 
-        let header = self.read_header();
-        header.process_results(|iter| iter.last())?;
-        Ok(())
+        loop {
+            let buffer = self.sam_reader.retrying_fill_buf()?;
+
+            if buffer.starts_with(b"@") {
+                self.sam_reader.skip_until(b'\n')?;
+            } else {
+                // Buffer is empty or does not start with '@'
+                return Ok(());
+            }
+        }
     }
 
     /// Returns an iterator over the data records of the SAM file, erroring if
