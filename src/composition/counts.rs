@@ -48,9 +48,10 @@ impl<T: Uint, const S: usize> ByteIndexCounts<T, S> {
     pub fn get_count(&self, byte: u8) -> T {
         let index = self.mapping.to_index(byte);
         if byte == self.mapping.to_byte(index) {
-            return self.inner[index];
+            self.inner[index]
+        } else {
+            panic!("The specified byte is invalid for the mapping")
         }
-        panic!("The specified byte is valid for the mapping")
     }
 }
 

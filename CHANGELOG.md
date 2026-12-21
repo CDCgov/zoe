@@ -63,6 +63,7 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
   `SamReader`
 - Improved error message formatting in `SamOptRaw::get` and `SamOptRawView::get`
 - Reverted sampler functions/methods to taking `&mut Rng` instead of owned Rng
+- Fixed panic message in `ByteIndexCounts::get_count`
 
 ### Removed
 
