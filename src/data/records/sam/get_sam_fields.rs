@@ -470,6 +470,8 @@ pub trait UnmappedSamRecord: Default + GetSamFieldsMut<Flag = Flag> {
     /// Optionally, a `qname` or `rname` can be passed. The flag field if
     /// present has [`set_unmapped`] called on it.
     ///
+    /// Names are stored as given. Pass `None` for a missing name.
+    ///
     /// [`set_unmapped`]: Flag::set_unmapped
     fn unmapped(qname: Option<Self::Qname>, rname: Option<Self::Rname>) -> Self {
         let mut record = Self::default();

@@ -1,6 +1,9 @@
 //! Functions for parsing SAM headers as needed for BAM serialization.
 
-use crate::data::bam::error::{BamEncodingError, BamError, BamHeaderError, BamRecordError, NumberSizeTarget};
+use crate::data::{
+    bam::error::{BamEncodingError, BamError, BamHeaderError, BamRecordError, NumberSizeTarget},
+    sam::is_missing_sam_field,
+};
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
     io::Write,
@@ -80,22 +83,17 @@ impl BamHeaderInfo {
 
     /// Returns the BAM reference ID associated with a SAM reference name.
     ///
-    /// IDs are zero-based in `@SQ` line order. The SAM sentinel `*` (or `None`)
-    /// is translated to BAM's `-1` unmapped reference ID.
+    /// IDs are zero-based in `@SQ` line order. `None`, an empty name, and the
+    /// SAM sentinel `*` are translated to BAM's `-1` unavailable reference ID.
     ///
     /// ## Errors
     ///
-    /// Returns an error if `rname` is empty or not declared in the BAM header.
-    pub(super) fn get_ref_id(&self, mut rname: Option<&str>) -> Result<i32, BamRecordError> {
-        rname = rname.filter(|&rname| rname != "*");
-
-        let Some(rname) = rname else {
+    /// Returns an error if a non-missing name is not declared in the BAM
+    /// header.
+    pub(super) fn get_ref_id(&self, rname: Option<&str>) -> Result<i32, BamRecordError> {
+        let Some(rname) = rname.filter(|&name| !is_missing_sam_field(name)) else {
             return Ok(-1);
         };
-
-        if rname.is_empty() {
-            return Err(BamEncodingError::other("RNAME cannot be empty").into());
-        }
 
         self.ref_to_id
             .get(rname)

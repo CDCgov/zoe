@@ -25,6 +25,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Changed
 
+- SAM coordinate sorting is now unstable, so records with the same `RNAME`,
+  `POS`, and `QNAME` may change relative order.
 - BAM encoding now preserves `RNEXT`, `PNEXT`, `TLEN`, and standard
   mate-related flags, validating mate values against the BAM header and SAM
   numeric ranges. `EncodeBamFields` now requires `Rnext: AsRef<str>`,
@@ -68,6 +70,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 ### Fixed
 
 - Fixed BAM encoding of empty `QNAME` and `RNAME` fields represented by `*`
+- Fixed coordinate sorting of records with a missing `RNAME`
+- Fixed coordinate-sort tie-breaking to treat empty `QNAME` values as `*`
 - Fixed a bug with the user-specified generic record type getting ignored in
   `SamReader`
 - Improved error message formatting in `SamOptRaw::get` and `SamOptRawView::get`

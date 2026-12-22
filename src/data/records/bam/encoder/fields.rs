@@ -11,7 +11,7 @@ use crate::{
         },
         cigar::ToCigletIterator,
         phred::{QScoreInt, QualityScoresView},
-        sam::{OptArray, SamOptField, SamOptValue, ToOptFieldsIterator},
+        sam::{OptArray, SamOptField, SamOptValue, ToOptFieldsIterator, is_missing_sam_field},
         validation::CheckSequence,
     },
     iter_utils::ProcessResultsExt,
@@ -198,8 +198,8 @@ pub(super) fn encode_cigar<C: ToCigletIterator + ?Sized>(
 
 /// Resolves RNEXT to a BAM reference ID, using `ref_id` for `=`.
 pub(super) fn encode_rnext(header: &BamHeaderInfo, rnext: Option<&str>, ref_id: i32) -> Result<i32, BamRecordError> {
-    match rnext {
-        None | Some("" | "*") => Ok(-1),
+    match rnext.filter(|&name| !is_missing_sam_field(name)) {
+        None => Ok(-1),
         Some("=") if ref_id >= 0 => Ok(ref_id),
         Some("=") => Err(BamEncodingError::other("RNEXT '=' requires an available RNAME").into()),
         Some(name) => Ok(header.get_ref_id(Some(name)).map_err(|source| {

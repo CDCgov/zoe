@@ -1,6 +1,9 @@
 //! Implementations for sorting SAM data, as is necessary for indexed BAM files.
 
-use crate::{data::sam::SamData, private::Sealed};
+use crate::{
+    data::sam::{SamData, is_missing_sam_field},
+    private::Sealed,
+};
 use std::{cmp::Ordering, collections::HashMap};
 
 /// An extension trait adding coordinate sorting methods to collections of
@@ -46,7 +49,7 @@ impl SamDataSort for [SamData] {
             .map(|(index, rname)| (rname, index))
             .collect();
 
-        self.sort_by(|a, b| compare_sam_data(a, b, &reference_order));
+        self.sort_unstable_by(|a, b| compare_sam_data(a, b, &reference_order));
 
         "@HD\tVN:1.6\tSO:coordinate"
     }
@@ -71,7 +74,7 @@ fn compare_sam_data(a: &SamData, b: &SamData, reference_order: &HashMap<String, 
     a_rname
         .cmp(&b_rname)
         .then_with(|| a.pos.cmp(&b.pos))
-        .then_with(|| a.qname.cmp(&b.qname))
+        .then_with(|| qname_sort_key(&a.qname).cmp(qname_sort_key(&b.qname)))
 }
 
 /// Returns the sortable bucket and order for an `RNAME`.
@@ -79,11 +82,16 @@ fn compare_sam_data(a: &SamData, b: &SamData, reference_order: &HashMap<String, 
 /// Known references sort by `@SQ` order, unknown named references follow, and
 /// `*` sorts last.
 fn rname_sort_key(rname: &str, reference_order: &HashMap<String, usize>) -> (usize, usize) {
-    if rname == "*" {
+    if is_missing_sam_field(rname) {
         (2, 0)
     } else if let Some(&ref_idx) = reference_order.get(rname) {
         (0, ref_idx)
     } else {
         (1, 0)
     }
+}
+
+/// Returns `*` for missing names to match BAM's encoded QNAME ordering.
+fn qname_sort_key(qname: &str) -> &str {
+    if is_missing_sam_field(qname) { "*" } else { qname }
 }
