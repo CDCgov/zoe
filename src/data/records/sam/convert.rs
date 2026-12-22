@@ -60,9 +60,8 @@ impl SamData {
     /// Converts the [`SamData`] record into an [`Alignment`] struct (wrapped in
     /// [`MaybeAligned`]).
     ///
-    /// If the entire CIGAR string is empty or consists solely of clipping, or
-    /// if [`SamData::flag`] has the unmapped flag set, then
-    /// [`MaybeAligned::Unmapped`] is returned.
+    /// If [`SamData::flag`] has the unmapped flag set,
+    /// [`MaybeAligned::Unmapped`] is returned without inspecting the CIGAR.
     ///
     /// Any hard clipped bases in the query are not included in the resulting
     /// `query_range` or `query_len`. `query_range` represents the entire `SEQ`
@@ -105,12 +104,9 @@ impl SamData {
     ///
     /// ## Errors
     ///
-    /// Unmapped reads are those where the FLAG has the unmapped bit set, the
-    /// CIGAR field is not populated, or the CIGAR field is solely clipping.
-    /// These are checked in this order, and [`MaybeAligned::Unmapped`] is
-    /// returned immediately when a condition is found true. During this
-    /// process, an error is returned if the CIGAR field must be read and is
-    /// malformed.
+    /// For records not flagged as unmapped, a missing CIGAR or a malformed
+    /// CIGAR returns an error. A CIGAR containing only clipping operations is
+    /// treated as unmapped.
     ///
     /// For mapped reads, the state contained in [`SamData`] must be consistent,
     /// so as not to invalidate assumptions of [`Alignment`]. See
@@ -125,7 +121,7 @@ impl SamData {
         // Parse CIGAR to AlignmentStates
         let states = AlignmentStates::try_from(&self.cigar)?;
         if states.is_empty() {
-            return Ok(MaybeAligned::Unmapped);
+            return Err(ToAlignmentError::MissingCigar);
         }
 
         // Compute the start of the aligned query by examining clipping in CIGAR
@@ -208,6 +204,8 @@ pub enum ToAlignmentError {
     /// The passed reference length is not compatible with the POS and CIGAR
     /// fields
     IncorrectRefLen { ref_len: usize },
+    /// The mapped record has no CIGAR string.
+    MissingCigar,
 }
 
 impl Display for ToAlignmentError {
@@ -232,6 +230,7 @@ impl Display for ToAlignmentError {
             ToAlignmentError::IncorrectRefLen { ref_len } => {
                 write!(f, "The alignment implied by POS and CIGAR extends beyond ref_len ({ref_len})")
             }
+            ToAlignmentError::MissingCigar => f.write_str("The mapped record has no CIGAR string"),
         }
     }
 }

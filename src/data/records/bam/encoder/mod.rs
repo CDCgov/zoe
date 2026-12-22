@@ -120,7 +120,8 @@ impl PreparedBamRecord {
             .into());
         }
 
-        let flag = normalize_flags(data.flag().copied(), cigar.is_none());
+        let mut flag = data.flag().copied().unwrap_or_default();
+        flag.standardize();
 
         let l_seq = seq.map_or(Ok(0), |seq| {
             u32::try_from(seq.len()).map_err(|_| BamEncodingError::SizeOverflow {
@@ -256,21 +257,6 @@ impl PreparedBamRecord {
 
         Ok(buf)
     }
-}
-
-/// Normalizes the SAM flag word for the BAM record *Zoe* can faithfully emit.
-///
-/// Reserved bits are cleared, and records with an empty CIGAR are marked as
-/// unmapped.
-fn normalize_flags(flag: Option<Flag>, cigar_is_missing: bool) -> Flag {
-    let mut flag = flag.unwrap_or_default();
-    flag.standardize();
-
-    if cigar_is_missing {
-        flag.set_unmapped();
-    }
-
-    flag
 }
 
 /// Computes the checked total BAM block size from a list of encoded field

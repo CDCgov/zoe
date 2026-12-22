@@ -84,8 +84,7 @@ pub use bgzf::{BlockCompressor, NoCompression};
 ///   `Z`, `H`, or `B` values. Strings (`Z` type) and hex data (`H` type) cannot
 ///   contain embedded NUL bytes. Integer values must fit BAM's signed or
 ///   unsigned 32-bit auxiliary encodings.
-/// - **Flags**: Standard flag bits are preserved. Reserved bits are cleared,
-///   and a missing CIGAR sets the unmapped flag.
+/// - **Flags**: Standard flag bits are preserved. Reserved bits are cleared.
 /// - **Mate information**: A missing RNEXT (`None`, empty, or `*`) is encoded
 ///   as reference ID `-1`. `=` uses the current reference ID and requires an
 ///   available RNAME. Other names must be declared in an `@SQ` header line.

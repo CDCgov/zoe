@@ -69,6 +69,9 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Fixed
 
+- Fixed BAM encoding to preserve the unmapped flag when CIGAR is missing
+- `SamData::to_alignment` returns `ToAlignmentError::MissingCigar` for mapped
+  records with a missing or `*` CIGAR
 - Fixed BAM encoding of empty `QNAME` and `RNAME` fields represented by `*`
 - Fixed coordinate sorting of records with a missing `RNAME`
 - Fixed coordinate-sort tie-breaking to treat empty `QNAME` values as `*`
