@@ -29,9 +29,8 @@ impl<'a> Arbitrary<'a> for SamData {
     /// Generates an arbitrary [`SamData`] record from the given unstructured
     /// data.
     ///
-    /// This leaves `rnext` empty (displayed as `*`), `pnext` as 0, and `tlen`
-    /// as 0. Optional fields are generated with [`SamOptRaw::arbitrary`] and
-    /// may be malformed.
+    /// Optional fields are generated with [`SamOptRaw::arbitrary`] and may be
+    /// malformed.
     #[inline]
     fn arbitrary(u: &mut Unstructured<'a>) -> arbitrary::Result<Self> {
         let mut data = SamData::new(
@@ -44,6 +43,9 @@ impl<'a> Arbitrary<'a> for SamData {
             Nucleotides::arbitrary(u)?,
             QualityScores::arbitrary(u)?,
         );
+        data.rnext = String::arbitrary(u)?;
+        data.pnext = usize::arbitrary(u)?;
+        data.tlen = i32::arbitrary(u)?;
         data.opt_fields = SamOptRaw::arbitrary(u)?;
         Ok(data)
     }
@@ -51,9 +53,7 @@ impl<'a> Arbitrary<'a> for SamData {
 
 /// Specifications for generating arbitrary [`SamData`] records.
 ///
-/// All generated records have an empty `rnext` (displayed as `*`), `pnext` as
-/// 0, and `tlen` as 0. Optional fields are generated according to
-/// [`SamDataSpecs::opt_fields`].
+/// Optional fields are generated according to [`SamDataSpecs::opt_fields`].
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Eq, PartialEq, Hash, Debug, Default)]
 pub struct SamDataSpecs {
@@ -102,6 +102,12 @@ pub struct SamDataSpecs {
 
     /// Ensures that the length of the `qual` field agrees with the `seq` field.
     pub correct_qual_len: bool,
+
+    /// Specifications for the RNEXT field.
+    pub rnext: StringSpecs,
+
+    /// Restrict PNEXT and TLEN to their SAM-specified numeric ranges.
+    pub sam_mate_ranges: bool,
 }
 
 impl<'a> ArbitrarySpecs<'a> for SamDataSpecs {
@@ -164,6 +170,17 @@ impl<'a> ArbitrarySpecs<'a> for SamDataSpecs {
             seq,
             qual,
         );
+
+        data.rnext = self.rnext.make_arbitrary(u)?;
+
+        if self.sam_mate_ranges {
+            data.pnext = u.int_in_range(0..=i32::MAX as usize)?;
+            data.tlen = u.int_in_range(-i32::MAX..=i32::MAX)?;
+        } else {
+            data.pnext = usize::arbitrary(u)?;
+            data.tlen = i32::arbitrary(u)?;
+        }
+
         data.opt_fields = self.opt_fields.make_arbitrary(u)?;
         Ok(data)
     }

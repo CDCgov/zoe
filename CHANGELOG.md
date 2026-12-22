@@ -25,6 +25,9 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Changed
 
+- Arbitrary `SamData` generation now populates `RNEXT`, `PNEXT`, and `TLEN`.
+  `SamDataSpecs` adds `rnext` and `sam_mate_ranges` controls (behind the
+  `fuzzing` feature gate).
 - SAM parsing and display now preserve and emit `RNEXT`, `PNEXT`, and `TLEN`.
 - `BamWriter` construction now uses `BamWriter::configure` followed by
   `with_compressor`, `with_bai`, and either
