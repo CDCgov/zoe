@@ -11,7 +11,7 @@ use crate::{
             ArbitrarySpecs, ByteSet, CigarSpecs, FloatSpecs, NucleotidesSpecs, QualityScoresSpecs, StringSpecs, VecSpecs,
         },
         cigar::{Cigar, LenInAlignment},
-        sam::{Flag, OptArray, SamData, SamOptField, SamOptRaw, SamOptValue},
+        sam::{Flag, OptArray, SamData, SamOptField, SamOptRaw, SamOptValue, is_missing_sam_field},
     },
     prelude::{Len, Nucleotides, QualityScores},
 };
@@ -33,21 +33,20 @@ impl<'a> Arbitrary<'a> for SamData {
     /// malformed.
     #[inline]
     fn arbitrary(u: &mut Unstructured<'a>) -> arbitrary::Result<Self> {
-        let mut data = SamData::new(
-            String::arbitrary(u)?,
-            Flag::arbitrary(u)?,
-            String::arbitrary(u)?,
-            usize::arbitrary(u)?,
-            u8::arbitrary(u)?,
-            Cigar::arbitrary(u)?,
-            Nucleotides::arbitrary(u)?,
-            QualityScores::arbitrary(u)?,
-        );
-        data.rnext = String::arbitrary(u)?;
-        data.pnext = usize::arbitrary(u)?;
-        data.tlen = i32::arbitrary(u)?;
-        data.opt_fields = SamOptRaw::arbitrary(u)?;
-        Ok(data)
+        Ok(SamData {
+            qname:      String::arbitrary(u)?,
+            flag:       Flag::arbitrary(u)?,
+            rname:      String::arbitrary(u)?,
+            pos:        usize::arbitrary(u)?,
+            mapq:       u8::arbitrary(u)?,
+            cigar:      Cigar::arbitrary(u)?,
+            rnext:      String::arbitrary(u)?,
+            pnext:      usize::arbitrary(u)?,
+            tlen:       i32::arbitrary(u)?,
+            seq:        Nucleotides::arbitrary(u)?,
+            qual:       QualityScores::arbitrary(u)?,
+            opt_fields: SamOptRaw::arbitrary(u)?,
+        })
     }
 }
 
@@ -108,6 +107,9 @@ pub struct SamDataSpecs {
 
     /// Restrict PNEXT and TLEN to their SAM-specified numeric ranges.
     pub sam_mate_ranges: bool,
+
+    /// Properly store missing data as empty fields rather than a literal `*`.
+    pub handle_missing: bool,
 }
 
 impl<'a> ArbitrarySpecs<'a> for SamDataSpecs {
@@ -160,28 +162,60 @@ impl<'a> ArbitrarySpecs<'a> for SamDataSpecs {
             }
         };
 
-        let mut data = SamData::new(
-            self.qname.make_arbitrary(u)?,
-            Flag::arbitrary(u)?,
-            self.rname.make_arbitrary(u)?,
+        let (pnext, tlen) = if self.sam_mate_ranges {
+            let pnext = u.int_in_range(0..=i32::MAX as usize)?;
+            let tlen = u.int_in_range(-i32::MAX..=i32::MAX)?;
+            (pnext, tlen)
+        } else {
+            let pnext = usize::arbitrary(u)?;
+            let tlen = i32::arbitrary(u)?;
+            (pnext, tlen)
+        };
+
+        let mut data = SamData {
+            qname: self.qname.make_arbitrary(u)?,
+            flag: Flag::arbitrary(u)?,
+            rname: self.rname.make_arbitrary(u)?,
             pos,
-            u8::arbitrary(u)?,
+            mapq: u8::arbitrary(u)?,
             cigar,
+            rnext: self.rnext.make_arbitrary(u)?,
+            pnext,
+            tlen,
             seq,
             qual,
-        );
+            opt_fields: self.opt_fields.make_arbitrary(u)?,
+        };
 
-        data.rnext = self.rnext.make_arbitrary(u)?;
-
-        if self.sam_mate_ranges {
-            data.pnext = u.int_in_range(0..=i32::MAX as usize)?;
-            data.tlen = u.int_in_range(-i32::MAX..=i32::MAX)?;
-        } else {
-            data.pnext = usize::arbitrary(u)?;
-            data.tlen = i32::arbitrary(u)?;
+        if self.handle_missing {
+            // Validate incoming arguments to ensure they are not missing
+            data.qname = if is_missing_sam_field(&data.qname) {
+                String::new()
+            } else {
+                data.qname
+            };
+            data.rname = if is_missing_sam_field(&data.rname) {
+                String::new()
+            } else {
+                data.rname
+            };
+            data.rnext = if is_missing_sam_field(&data.rnext) {
+                String::new()
+            } else {
+                data.rnext
+            };
+            data.seq = if is_missing_sam_field(&data.seq) {
+                Nucleotides::new()
+            } else {
+                data.seq
+            };
+            data.qual = if is_missing_sam_field(&data.qual) {
+                QualityScores::new()
+            } else {
+                data.qual
+            };
         }
 
-        data.opt_fields = self.opt_fields.make_arbitrary(u)?;
         Ok(data)
     }
 }

@@ -35,6 +35,11 @@ mod test;
 
 /// Struct holding the data for a single
 /// [SAM](https://en.wikipedia.org/wiki/SAM_(file_format)) record.
+///
+/// If manually constructing or updating fields in this struct, ensure that
+/// missing data is properly stored as empty fields rather than literal `*`
+/// values. This promotes better consistency and correctness (e.g., by having
+/// proper [`String::len`] values).
 #[derive(Clone, Debug)]
 pub struct SamData {
     /// The name of the query.
@@ -289,16 +294,32 @@ impl SamData {
     #[inline]
     #[must_use]
     pub fn unmapped(qname: &str, rname: &str) -> Self {
-        Self::new(
-            qname.to_string(),
-            Flag::UNMAPPED,
-            rname.to_string(),
-            0,
-            255,
-            Cigar::new(),
-            Nucleotides::new(),
-            QualityScores::new(),
-        )
+        // Validate incoming arguments to ensure they are not missing
+        let qname = if is_missing_sam_field(qname) {
+            String::new()
+        } else {
+            qname.to_string()
+        };
+        let rname = if is_missing_sam_field(rname) {
+            String::new()
+        } else {
+            rname.to_string()
+        };
+
+        SamData {
+            qname,
+            flag: Flag::UNMAPPED,
+            rname,
+            pos: 0,
+            mapq: 255,
+            cigar: Cigar::new(),
+            rnext: String::new(),
+            pnext: 0,
+            tlen: 0,
+            seq: Nucleotides::new(),
+            qual: QualityScores::new(),
+            opt_fields: SamOptRaw::new(),
+        }
     }
 }
 
