@@ -8,10 +8,10 @@ use crate::data::{
 /// Specifically, this must implement [`GetSamFields`] with the following
 /// guarantees:
 ///
-/// - [`Qname`] and [`Rname`] implement `AsRef<str>`, such as [`String`] or
-///   [`str`]
+/// - [`Qname`], [`Rname`], and [`Rnext`] implement `AsRef<str>`, such as
+///   [`String`] or [`str`]
 /// - [`GetSamFields::Flag`] is *Zoe*'s [`Flag`] type
-/// - [`Pos`] is `usize` and [`Mapq`] is `u8`
+/// - [`Pos`] and [`Pnext`] are `usize`, [`Tlen`] is `i32`, and [`Mapq`] is `u8`
 /// - [`GetSamFields::Cigar`] implements [`ToCigletIterator`], such as
 ///   [`Cigar`], [`CigarView`], or [`AlignmentStates`]
 /// - [`Seq`] implements `AsRef<[u8]>`, such as [`Nucleotides`],
@@ -21,15 +21,20 @@ use crate::data::{
 /// - [`OptFields`] implements [`ToOptFieldsIterator`], such as [`SamOptRaw`],
 ///   [`SamOptRawView`], or `[SamOptField]`
 ///
-/// RNEXT, PNEXT, and TLEN may be provided by a record implementing
-/// [`GetSamFields`], but BAM encoding of these fields is not currently
-/// supported.
+/// These associated type requirements apply even if the corresponding getters
+/// return `None`. Missing RNEXT, PNEXT, and TLEN values are encoded as `-1`,
+/// `-1`, and `0`, respectively. See [`BamWriter`] for the validation applied
+/// to mate information.
 ///
 /// [`encode_record`]: crate::data::records::bam::encoder::encode_record
+/// [`BamWriter`]: crate::data::records::bam::writer::BamWriter
 /// [`Qname`]: GetSamFields::Qname
 /// [`Rname`]: GetSamFields::Rname
 /// [`Pos`]: GetSamFields::Pos
 /// [`Mapq`]: GetSamFields::Mapq
+/// [`Rnext`]: GetSamFields::Rnext
+/// [`Pnext`]: GetSamFields::Pnext
+/// [`Tlen`]: GetSamFields::Tlen
 /// [`Cigar`]: crate::data::types::cigar::Cigar
 /// [`CigarView`]: crate::data::types::cigar::CigarView
 /// [`AlignmentStates`]: crate::alignment::AlignmentStates
@@ -50,6 +55,9 @@ pub trait EncodeBamFields:
         Pos = usize,
         Mapq = u8,
         Cigar: ToCigletIterator,
+        Rnext: AsRef<str>,
+        Pnext = usize,
+        Tlen = i32,
         Seq: AsRef<[u8]>,
         Qual: AsRef<[u8]>,
         OptFields: ToOptFieldsIterator,
@@ -58,9 +66,10 @@ pub trait EncodeBamFields:
 
 impl<T> EncodeBamFields for T
 where
-    T: GetSamFields<Flag = Flag, Pos = usize, Mapq = u8>,
+    T: GetSamFields<Flag = Flag, Pos = usize, Mapq = u8, Pnext = usize, Tlen = i32>,
     T::Qname: AsRef<str>,
     T::Rname: AsRef<str>,
+    T::Rnext: AsRef<str>,
     T::Cigar: ToCigletIterator,
     T::Seq: AsRef<[u8]>,
     T::Qual: AsRef<[u8]>,

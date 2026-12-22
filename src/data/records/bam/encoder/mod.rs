@@ -10,7 +10,10 @@ use crate::data::{
         EncodeBamFields,
         encoder::{
             binning::compute_bin,
-            fields::{encode_aux_fields, encode_cigar, encode_qual, encode_read_name, encode_seq},
+            fields::{
+                encode_aux_fields, encode_cigar, encode_pos, encode_qual, encode_read_name, encode_rnext, encode_seq,
+                encode_tlen,
+            },
         },
         error::{BamEncodingError, BamError, BamRecordError, NumberSizeTarget},
         header::BamHeaderInfo,
@@ -25,6 +28,9 @@ mod fields;
 
 /// Maximum operation length that fits in BAM's 28-bit CIGAR increment field.
 const MAX_CIGAR_INC: u32 = 0x0FFF_FFFF;
+
+/// The maximum inclusive position allowed by the SAM file format.
+const MAX_SAM_POS: usize = i32::MAX as usize;
 
 /// Encodes one record as an uncompressed BAM alignment block with metadata.
 ///
@@ -63,6 +69,12 @@ pub(super) struct PreparedBamRecord {
     read_name:        Vec<u8>,
     /// BAM-encoded CIGAR words, or the 2-op placeholder used for long CIGARs.
     cigar_field:      Vec<u32>,
+    /// BAM reference ID for RNEXT, or `-1` when unavailable.
+    next_ref_id:      i32,
+    /// Zero-based PNEXT, or `-1` when unavailable.
+    next_pos0:        i32,
+    /// Template length, or `0` when unavailable.
+    tlen:             i32,
     /// Query sequence encoded in BAM's packed 4-bit nucleotide representation.
     seq:              Vec<u8>,
     /// Query quality scores encoded as raw Phred bytes, or `0xFF` for missing
@@ -82,9 +94,6 @@ impl PreparedBamRecord {
     /// the reserved long CIGAR `CG` tag, or if any encoded field would overflow
     /// BAM's size limits.
     pub(super) fn new(header: &BamHeaderInfo, data: impl EncodeBamFields) -> Result<Self, BamRecordError> {
-        /// The maximum inclusive position allowed by the SAM file format.
-        const MAX_SAM_POS: usize = i32::MAX as usize;
-
         // Transform/filter types
         let qname = data.qname().map(AsRef::as_ref).filter(|q| !is_missing_sam_field(q));
         let rname = data.rname().map(AsRef::as_ref).filter(|r| !is_missing_sam_field(r));
@@ -94,21 +103,7 @@ impl PreparedBamRecord {
         let cigar = data.cigar().filter(|c| c.to_ciglet_iterator_checked().next().is_some());
 
         let ref_id = header.get_ref_id(rname)?;
-        let pos = data.pos().copied().unwrap_or(0);
-
-        // 0-indexed
-        let pos0 = match pos {
-            0 => -1,
-            1..=MAX_SAM_POS => i32::try_from(pos - 1).expect("range validated"),
-            _ => {
-                return Err(BamEncodingError::SizeOverflow {
-                    field:  "SAM POS",
-                    target: NumberSizeTarget::MaxInclusive(i32::MAX as u64),
-                }
-                .into());
-            }
-        };
-
+        let pos0 = encode_pos(data.pos().copied(), "SAM POS")?;
         let read_name = encode_read_name(qname)?;
         let encoded_seq = encode_seq(seq);
         let encoded_qual = encode_qual(qual, seq)?;
@@ -133,6 +128,10 @@ impl PreparedBamRecord {
                 target: NumberSizeTarget::MaxInclusive(u64::from(u32::MAX)),
             })
         })?;
+
+        let next_ref_id = encode_rnext(header, data.rnext().map(AsRef::as_ref), ref_id)?;
+        let next_pos0 = encode_pos(data.pnext().copied(), "SAM PNEXT")?;
+        let tlen = encode_tlen(data.tlen().copied())?;
 
         let long_cigar = encoded_cigar.len() > u16::MAX as usize;
 
@@ -182,6 +181,9 @@ impl PreparedBamRecord {
             n_cigar_op,
             flag,
             l_seq,
+            next_ref_id,
+            next_pos0,
+            tlen,
             read_name,
             cigar_field,
             seq: encoded_seq,
@@ -192,23 +194,11 @@ impl PreparedBamRecord {
 
     /// Encodes the prepared record as one complete BAM alignment block.
     ///
-    /// BAM mate/reference-next fields are currently emitted with Zoe's
-    /// placeholder values: `RNEXT = -1`, `PNEXT = -1`, and `TLEN = 0`.
-    ///
     /// ## Errors
     ///
     /// Returns an error if the total block size overflows BAM's representable
     /// limits.
     pub(super) fn encode(&self) -> Result<Vec<u8>, BamRecordError> {
-        /// Placeholder mate reference ID because BAM encoding of `RNEXT` is
-        /// not currently supported.
-        const RNEXT: i32 = -1;
-        /// Placeholder mate position because BAM encoding of `PNEXT` is not
-        /// currently supported.
-        const PNEXT: i32 = -1;
-        /// Placeholder template length because BAM encoding of `TLEN` is not
-        /// currently supported.
-        const TLEN: i32 = 0;
         /// Total length of BAM fields with fixed length `refID` through `tlen`.
         const BAM_RECORD_CORE_SIZE: usize = 32;
 
@@ -253,10 +243,9 @@ impl PreparedBamRecord {
         buf.extend_from_slice(&self.n_cigar_op.to_le_bytes());
         buf.extend_from_slice(&self.flag.0.to_le_bytes());
         buf.extend_from_slice(&self.l_seq.to_le_bytes());
-        // BAM encoding of RNEXT, PNEXT, and TLEN is not supported.
-        buf.extend_from_slice(&RNEXT.to_le_bytes());
-        buf.extend_from_slice(&PNEXT.to_le_bytes());
-        buf.extend_from_slice(&TLEN.to_le_bytes());
+        buf.extend_from_slice(&self.next_ref_id.to_le_bytes());
+        buf.extend_from_slice(&self.next_pos0.to_le_bytes());
+        buf.extend_from_slice(&self.tlen.to_le_bytes());
         buf.extend_from_slice(&self.read_name);
         for cig in &self.cigar_field {
             buf.extend_from_slice(&cig.to_le_bytes());
@@ -271,36 +260,15 @@ impl PreparedBamRecord {
 
 /// Normalizes the SAM flag word for the BAM record *Zoe* can faithfully emit.
 ///
-/// Unsupported or mate-dependent bits are cleared, and records with an empty
-/// CIGAR are marked as unmapped so the serialized BAM flag is consistent with
-/// *Zoe*'s treatment of empty-CIGAR records.
+/// Reserved bits are cleared, and records with an empty CIGAR are marked as
+/// unmapped.
 fn normalize_flags(flag: Option<Flag>, cigar_is_missing: bool) -> Flag {
     let mut flag = flag.unwrap_or_default();
-
-    flag = filter_unsupported_flags(flag);
+    flag.standardize();
 
     if cigar_is_missing {
         flag.set_unmapped();
     }
-
-    flag
-}
-
-/// Removes SAM/BAM flag bits whose meaning *Zoe* cannot preserve in BAM output.
-///
-/// Cleared bits include paired-template and mate-dependent flags such as `0x1`
-/// (multiple segments), `0x2` (properly aligned), `0x8` (next segment
-/// unmapped), `0x20` (next segment reverse-complemented), `0x40` (first
-/// segment), and `0x80` (last segment). Reserved or otherwise unknown bits are
-/// also cleared.
-fn filter_unsupported_flags(mut flag: Flag) -> Flag {
-    flag.unset_segmented();
-    flag.unset_properly_segmented();
-    flag.unset_unmapped_next_segment();
-    flag.unset_revcomp_next_segment();
-    flag.unset_first_template();
-    flag.unset_last_template();
-    flag.standardize();
 
     flag
 }

@@ -84,12 +84,15 @@ pub use bgzf::{BlockCompressor, NoCompression};
 ///   `Z`, `H`, or `B` values. Strings (`Z` type) and hex data (`H` type) cannot
 ///   contain embedded NUL bytes. Integer values must fit BAM's signed or
 ///   unsigned 32-bit auxiliary encodings.
-/// - **Flags**: Unsupported, reserved, paired-template, and mate-dependent flag
-///   bits are cleared. The preserved bits are `0x4`, `0x10`, `0x100`, `0x200`,
-///   `0x400`, and `0x800`. A missing CIGAR sets the unmapped flag.
-/// - **Mate information**: BAM encoding of the `RNEXT`, `PNEXT`, and `TLEN`
-///   fields is not currently supported. These input fields are ignored, and
-///   BAM records are written with `RNEXT = -1`, `PNEXT = -1`, and `TLEN = 0`.
+/// - **Flags**: Standard flag bits are preserved. Reserved bits are cleared,
+///   and a missing CIGAR sets the unmapped flag.
+/// - **Mate information**: A missing RNEXT (`None`, empty, or `*`) is encoded
+///   as reference ID `-1`. `=` uses the current reference ID and requires an
+///   available RNAME. Other names must be declared in an `@SQ` header line.
+///   PNEXT must be in `0..=2^31-1` and is encoded as `-1` for `0` or as a
+///   zero-based position otherwise. TLEN must be in `[-(2^31-1), 2^31-1]`.
+///   Missing PNEXT and TLEN getters default to `0`. Mate fields are validated
+///   independently, consistency with other records is not checked.
 /// - **Sequence encoding**: `U` is encoded as `T`, and unrecognized sequence
 ///   symbols are encoded as `N`. The `U` to `T` mapping is an intentional *Zoe*
 ///   choice that deviates from the SAM/BAM spec.

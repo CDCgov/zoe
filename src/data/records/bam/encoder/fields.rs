@@ -5,7 +5,8 @@ use crate::{
     data::{
         ByteIndexMap,
         bam::{
-            encoder::MAX_CIGAR_INC,
+            BamHeaderInfo,
+            encoder::{MAX_CIGAR_INC, MAX_SAM_POS},
             error::{BamEncodingError, BamRecordError, NumberSizeTarget},
         },
         cigar::ToCigletIterator,
@@ -17,6 +18,19 @@ use crate::{
     search::ByteSubstring,
 };
 use std::collections::{HashMap, HashSet, hash_map::Entry};
+
+/// Converts 1-based POS or PNEXT to BAM's zero-based position.
+pub(super) fn encode_pos(pos: Option<usize>, field: &'static str) -> Result<i32, BamRecordError> {
+    match pos.unwrap_or(0) {
+        0 => Ok(-1),
+        pos @ 1..=MAX_SAM_POS => Ok(i32::try_from(pos - 1).expect("range validated")),
+        _ => Err(BamEncodingError::SizeOverflow {
+            field,
+            target: NumberSizeTarget::MaxInclusive(MAX_SAM_POS as u64),
+        }
+        .into()),
+    }
+}
 
 /// Encodes a SAM `QNAME` as BAM's NUL-terminated read name field.
 pub(super) fn encode_read_name(qname: Option<&str>) -> Result<Vec<u8>, BamRecordError> {
@@ -180,6 +194,33 @@ pub(super) fn encode_cigar<C: ToCigletIterator + ?Sized>(
             ref_span:   ref_inc,
         }),
     ))
+}
+
+/// Resolves RNEXT to a BAM reference ID, using `ref_id` for `=`.
+pub(super) fn encode_rnext(header: &BamHeaderInfo, rnext: Option<&str>, ref_id: i32) -> Result<i32, BamRecordError> {
+    match rnext {
+        None | Some("" | "*") => Ok(-1),
+        Some("=") if ref_id >= 0 => Ok(ref_id),
+        Some("=") => Err(BamEncodingError::other("RNEXT '=' requires an available RNAME").into()),
+        Some(name) => Ok(header.get_ref_id(Some(name)).map_err(|source| {
+            BamEncodingError::other_with_source(format!("RNEXT reference {name} cannot be encoded"), source)
+        })?),
+    }
+}
+
+/// Validates the SAM TLEN range for BAM encoding.
+pub(super) fn encode_tlen(tlen: Option<i32>) -> Result<i32, BamRecordError> {
+    let tlen = tlen.unwrap_or(0);
+
+    if tlen.unsigned_abs() > i32::MAX as u32 {
+        return Err(BamEncodingError::SizeOverflow {
+            field:  "absolute value of SAM TLEN",
+            target: NumberSizeTarget::MaxInclusive(i32::MAX as u64),
+        }
+        .into());
+    }
+
+    Ok(tlen)
 }
 
 /// Encodes SAM optional fields in BAM aux-field format.

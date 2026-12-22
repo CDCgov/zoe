@@ -25,6 +25,10 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Changed
 
+- BAM encoding now preserves `RNEXT`, `PNEXT`, `TLEN`, and standard
+  mate-related flags, validating mate values against the BAM header and SAM
+  numeric ranges. `EncodeBamFields` now requires `Rnext: AsRef<str>`,
+  `Pnext = usize`, and `Tlen = i32` for custom record types.
 - Arbitrary `SamData` generation now populates `RNEXT`, `PNEXT`, and `TLEN`.
   `SamDataSpecs` adds `rnext` and `sam_mate_ranges` controls (behind the
   `fuzzing` feature gate).
