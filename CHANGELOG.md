@@ -6,6 +6,16 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ## [0.0.39] - TBD
 
+### Added
+
+- Added `BamSorter::write_sorted_by` for custom unstable sorting and conversion
+  from `Vec<EncodedBamRecord>`. `EncodedBamRecord` now exposes `ref_id`, `pos`,
+  and `qname` getters for custom comparisons
+
+### Changed
+
+- `BamSorter::write_sorted` now uses a stable coordinate sort
+
 ### Removed
 
 - Removed deprecated code: `ProfileError::EmptySequence`, `nw_score_from_path`,
@@ -24,6 +34,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
   `BamWriter::write_encoded_record` for separating the encoding and writing
   steps with BAM files (as a more customizable alternative to
   `BamWriter::write_record`)
+- Added the `BamSorter` for in-memory sorting of encoded records (behind the
+  `dev-bam-sorter` feature)
 - Added `DnaDisambiguation::merge` and `DnaDisambiguation::merge_unchecked` for
   returning the proper IUPAC code to represent a given set of bases
 - Added `Alignment::map_score`
@@ -40,8 +52,7 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 - Constructors for record readers now return `OpenReaderError` to allow users to
   handle empty file errors
 - `BamWriter` construction now uses `BamWriter::configure` followed by
-  `with_compressor`, `with_bai`, and either
-  `open_path` or `open_writer`
+  `with_compressor`, `with_bai`, and either `open_path` or `open_writer`
 - The storage of parameters in pHMMs via `LayerParams` has changed. The match
   emission parameters are stored in their corresponding layer rather than offset
   as before. The structure of `CorePhmm` has been altered accordingly, including

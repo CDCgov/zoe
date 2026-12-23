@@ -336,13 +336,27 @@ impl EncodedBamRecord {
         &self.bytes
     }
 
+    /// Returns the zero-based BAM reference ID in header order, or `-1` if
+    /// unavailable.
+    #[must_use]
+    pub fn ref_id(&self) -> i32 {
+        self.metadata.ref_id
+    }
+
+    /// Returns the zero-based BAM position, or `-1` if unavailable.
+    #[must_use]
+    pub fn pos(&self) -> i32 {
+        self.metadata.pos0
+    }
+
     /// Returns the query name stored in the encoded BAM record.
     ///
     /// ## Panics
     ///
     /// Panics only if the encoded BAM record violates an internal structural
     /// invariant. Records produced through encoding should not.
-    pub(super) fn qname(&self) -> &str {
+    #[must_use]
+    pub fn qname(&self) -> &str {
         const READ_NAME_LEN_OFFSET: usize = 12;
         const READ_NAME_OFFSET: usize = 36;
         let name_len = usize::from(self.bytes[READ_NAME_LEN_OFFSET]);
