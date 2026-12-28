@@ -88,21 +88,20 @@ impl Iterator for StatesFromOpIter<'_> {
 
 /// The shared implementation for entering the core pHMM.
 ///
-/// If the reference range starts at 0, then this poses ambiguity with
-/// whether the begin state was passed through.
+/// If the reference range starts at 0, then this poses ambiguity with whether
+/// the begin state was passed through.
 ///
 /// If no states in the pHMM are matched against, this also poses ambiguity.
-/// Either the alignment enters the begin state and then immediately exits,
-/// or it enters the end state and then immediately exits.
+/// Either the alignment enters the begin state and then immediately exits, or
+/// it enters the end state and then immediately exits.
 ///
 /// Both ambiguities are resolved by picking the path with the least score.
 ///
 /// ## Errors
 ///
-/// [`EnterCoreError::BadOp`] is returned if the next operation is `N` or
-/// `P`. [`EnterCoreError::MissingMatch`] is returned if the start of the
-/// alignment within the pHMM is not the BEGIN or END layer and the next
-/// state is not a match.
+/// - [`EnterCoreError::BadOp`] if the next operation is `N` or `P`
+/// - [`EnterCoreError::MissingMatch`] if the start of the alignment within the
+///   pHMM is not the BEGIN or END layer and the next state is not a match
 fn enter_core<P, T, const S: usize>(
     score: T, states_iter: &mut StatesFromOpIter, ref_start: usize, module: &SemiLocalModule<T>, phmm: &P,
 ) -> Result<DpIndex, EnterCoreError>

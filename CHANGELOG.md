@@ -4,20 +4,22 @@ All notable changes to this project will be documented in this file. The format
 is roughly based on [Keep a Changelog], and this project tries to adheres to
 [Semantic Versioning].
 
-## [0.0.38] - TBD
+## [0.0.38] - 2026-12-29
 
 ### Added
 
-- Added `Alignment::map_score`
 - Added public `RNEXT`, `PNEXT`, and `TLEN` fields to `SamData` and
   `SamDataView`, along with associated getters and mutable getters in the
   generic SAM field traits
 - Added public `BamHeaderInfo` for building the header used by BAM encoding and
   writing. Header lines can be added with `push_header_line`
-- Added `EncodedBamRecord` as the result of `bam::encode_record`, allowing
-  encoded records to be written separately with `BamWriter`
+- Added `encode_record`, `EncodedBamRecord`, and
+  `BamWriter::write_encoded_record` for separating the encoding and writing
+  steps with BAM files (as a more customizable alternative to
+  `BamWriter::write_record`)
 - Added `DnaDisambiguation::merge` and `DnaDisambiguation::merge_unchecked` for
   returning the proper IUPAC code to represent a given set of bases
+- Added `Alignment::map_score`
 - Added standalone functions for annotation parsing: `get_annotations`,
   `split_annotations`, and `split_off_annotations`
 - Added `from_parts` for re-creating a `ByteIndexCounts` struct from its inner
@@ -25,61 +27,47 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 ### Changed
 
-- SAM coordinate sorting is now unstable, so records with the same `RNAME`,
-  `POS`, and `QNAME` may change relative order.
-- BAM encoding now preserves `RNEXT`, `PNEXT`, `TLEN`, and standard
-  mate-related flags, validating mate values against the BAM header and SAM
-  numeric ranges. `EncodeBamFields` now requires `Rnext: AsRef<str>`,
-  `Pnext = usize`, and `Tlen = i32` for custom record types.
-- Arbitrary `SamData` generation now populates `RNEXT`, `PNEXT`, and `TLEN`.
-  `SamDataSpecs` adds `rnext` and `sam_mate_ranges` controls (behind the
-  `fuzzing` feature gate).
-- SAM parsing and display now preserve and emit `RNEXT`, `PNEXT`, and `TLEN`.
+- Switched `FastaReader` to return a typed error instead of `std::io::Error`.
+  The error type can be converted into `std::io::Error` with `Into::into` or the
+  `?` operator, or can be used to recover from the error
+- Constructors for record readers now return `OpenReaderError` to allow users to
+  handle empty file errors
 - `BamWriter` construction now uses `BamWriter::configure` followed by
   `with_compressor`, `with_bai`, and either
-  `open_path` or `open_writer`.
-- Records can be encoded and written directly with `BamWriter::write_record`,
-  which uses the writer's configured header, or encoded separately with
-  `encode_record` and written with `BamWriter::write_encoded_record`. Separately
-  encoded records must use the same `BamHeaderInfo` as the writer.
-- Alignment methods `get_aligned_seqs`, `get_aligned_iter`, and
-  `get_aligned_query` now use the query range field instead of the soft clipping
-  in the CIGAR string to infer starting location
-- Removed allocation from `cut_to_start` on `Nucleotides`, `AminoAcids`, and
-  `QualityScores`
+  `open_path` or `open_writer`
 - The storage of parameters in pHMMs via `LayerParams` has changed. The match
   emission parameters are stored in their corresponding layer rather than offset
   as before. The structure of `CorePhmm` has been altered accordingly, including
   altered constructors and indexing. `GetLayer` is replaced with a new
   `GetParams`. Traversal methods now require `T: PhmmNumber`. Infallible
   indexing is removed
-- `SkipSampler::new` and `downsample_known_size` now return a typed error to
-  enable recovery
 - pHMM traversal from alignments now uses `Alignment` to guide the traversal
   rather than `AlignmentStates` and start indices. Changed `score_from_path` to
-  `Alignment::rescore_*_viterbi`
-- Switched `FastaReader` to return a typed error instead of `std::io::Error`.
-  The error type can be converted into `std::io::Error` with `Into::into` or the
-  `?` operator, or can be used to recover from the error
-- Reduced allocations and improved runtime of `SamReader`
-- Constructors for record readers now return `OpenReaderError` to allow users to
-  handle empty file errors
+  `Alignment::rescore_*_viterbi`. Constructors have been altered
+- Alignment methods `get_aligned_seqs`, `get_aligned_iter`, and
+  `get_aligned_query` now use the query range field instead of the soft clipping
+  in the CIGAR string to infer starting location
+- SAM coordinate sorting is now unstable, so records with the same `RNAME`,
+  `POS`, and `QNAME` may change relative order
+- The generic parameters of `BamWriter` no longer have defaults in the type
+- `SkipSampler::new` and `downsample_known_size` now return a typed error to
+  enable recovery
 - Deprecating `LenInAlignment` in favor of `CigarLengths`, with methods renamed
   from `ref_len_in_alignment` to `ref_len_consumed` (and similar for query)
+- Removed allocation from `cut_to_start` on `Nucleotides`, `AminoAcids`, and
+  `QualityScores`
+- Reduced allocations and improved runtime of `SamReader`
 
 ### Fixed
 
-- Fixed BAM encoding to preserve the unmapped flag when CIGAR is missing
-- `SamData::to_alignment` returns `ToAlignmentError::MissingCigar` for mapped
-  records with a missing or `*` CIGAR
-- Fixed BAM encoding of empty `QNAME` and `RNAME` fields represented by `*`
-- Fixed coordinate sorting of records with a missing `RNAME`
-- Fixed coordinate-sort tie-breaking to treat empty `QNAME` values as `*`
 - Fixed a bug with the user-specified generic record type getting ignored in
   `SamReader`
-- Improved error message formatting in `SamOptRaw::get` and `SamOptRawView::get`
-- Reverted sampler functions/methods to taking `&mut Rng` instead of owned Rng
+- `SamData::to_alignment` returns `ToAlignmentError::MissingCigar` for mapped
+  records with a missing or `*` CIGAR
+- Fixed BAM encoding to preserve the unmapped flag when CIGAR is missing
+- Fixed BAM encoding/sorting of empty or missing `QNAME` and `RNAME` fields
 - Fixed panic message in `ByteIndexCounts::get_count`
+- Improved error message formatting in `SamOptRaw::get` and `SamOptRawView::get`
 
 ### Removed
 

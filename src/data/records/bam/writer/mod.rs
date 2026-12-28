@@ -260,12 +260,12 @@ impl<W: Write, C: BlockCompressor> Drop for BamWriter<'_, W, C> {
     }
 }
 
-/// Configures a BAM output stream before creating a [`BamWriter`].
+/// A temporary configuration struct for creating a [`BamWriter`].
 ///
-/// Start with [`configure`] and the BAM header, optionally set a compressor or
-/// BAI path, then choose [`open_path`] or [`open_writer`] to create the writer.
+/// Construct this by passing the BAM header to [`BamWriter::configure`].
+/// Optionally set a compressor or BAI path, then choose [`open_path`] or
+/// [`open_writer`] to create the writer.
 ///
-/// [`configure`]: BamWriter::configure
 /// [`open_path`]: BamWriterConfig::open_path
 /// [`open_writer`]: BamWriterConfig::open_writer
 #[must_use]
@@ -276,11 +276,11 @@ pub struct BamWriterConfig<'a, C: BlockCompressor = NoCompression> {
 }
 
 impl<'a, C: BlockCompressor> BamWriterConfig<'a, C> {
-    /// Creates or truncates `bam_path` and opens the configured BAM writer.
+    /// Creates the BAM writer for the given path, creating or truncating it.
     ///
-    /// This method validates that the BAM and BAI paths differ, then delegates
-    /// to [`open_writer`] after opening the file. The configuration's
-    /// compressor is used; the default is [`NoCompression`].
+    /// By default [`NoCompression`] is used, unless [`with_compressor`] was
+    /// called. This method also creates the BAI index is a path was configured
+    /// with [`with_bai`].
     ///
     /// ## Errors
     ///
@@ -288,10 +288,11 @@ impl<'a, C: BlockCompressor> BamWriterConfig<'a, C> {
     /// path conflicts with `bam_path`, the BAI file cannot be created, or the
     /// header or BGZF stream cannot be written.
     ///
-    /// [`open_writer`]: BamWriterConfig::open_writer
+    /// [`with_compressor`]: BamWriterConfig::with_compressor
+    /// [`with_bai`]: BamWriterConfig::with_bai
     pub fn open_path(self, bam_path: impl AsRef<Path>) -> std::io::Result<BamWriter<'a, File, C>> {
         let bam_path = bam_path.as_ref();
-        
+
         if let Some(bai_path) = self.bai_path.as_deref()
             && bam_path == bai_path
         {
@@ -306,18 +307,19 @@ impl<'a, C: BlockCompressor> BamWriterConfig<'a, C> {
         self.open_writer(file)
     }
 
-    /// Wraps `writer` in a streaming BAM writer and immediately serializes the
-    /// configured header into the BGZF stream.
+    /// Creates the BAM writer for writing BAM data to `writer`.
     ///
-    /// This method creates the optional BAI index and serializes the
-    /// configured header.
+    /// By default [`NoCompression`] is used, unless [`with_compressor`] was
+    /// called. This method also creates the BAI index is a path was configured
+    /// with [`with_bai`].
     ///
     /// ## Errors
     ///
     /// Returns an error if a BAI file cannot be created or the header or BGZF
     /// stream cannot be written.
     ///
-    /// [`open_path`]: BamWriterConfig::open_path
+    /// [`with_compressor`]: BamWriterConfig::with_compressor
+    /// [`with_bai`]: BamWriterConfig::with_bai
     pub fn open_writer<W: Write>(self, writer: W) -> std::io::Result<BamWriter<'a, W, C>> {
         let mut bai = match self.bai_path {
             Some(path) => {
@@ -347,10 +349,14 @@ impl<'a, C: BlockCompressor> BamWriterConfig<'a, C> {
         }
     }
 
-    /// Enables BAI indexing at `bai_path`. The index file is created or
-    /// truncated when [`open_path`] or [`open_writer`] creates the writer, and
-    /// is written when [`finish`] finalizes the BAM stream. Records must be
-    /// written in coordinate order.
+    /// Enables BAI indexing at `bai_path`.
+    ///
+    /// The index file is created or truncated when [`open_path`] or
+    /// [`open_writer`] creates the writer, and is written when [`finish`]
+    /// finalizes the BAM stream.
+    ///
+    /// If used, records must be written in coordinate order to the
+    /// [`BamWriter`].
     ///
     /// [`open_path`]: BamWriterConfig::open_path
     /// [`open_writer`]: BamWriterConfig::open_writer

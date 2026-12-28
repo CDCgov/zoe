@@ -64,12 +64,22 @@ pub enum SemiLocalTraverseFromAlignError {
     /// Due to a semilocal transition into a layer other than the BEGIN or END
     /// layer of the core pHMM, a match operation in the alignment was expected,
     /// but it was not found.
-    MissingMatchOp { ref_coord: usize, state: PhmmState },
+    MissingMatchOp {
+        /// The reference index into which traversal entered.
+        ref_coord: usize,
+        /// The pHMM state corresponding to the next alignment operation, which
+        /// was expected to be [`PhmmState::Match`].
+        state:     PhmmState,
+    },
     /// The alignment ended while within an insert or delete state, rather than
     /// a match state as expected.
     InvalidEarlyExit {
+        /// The length of the reference corresponding to the pHMM.
         ref_len: usize,
+        /// The layer from which an early exit was attempted.
         layer:   DpIndex,
+        /// The state from which an early exit was attempted, which was expected
+        /// to be [`PhmmState::Match`].
         state:   PhmmState,
     },
 }
@@ -127,13 +137,23 @@ pub enum LocalTraverseFromAlignError {
     /// Due to a semilocal transition into a layer other than the BEGIN or END
     /// layer of the core pHMM, a match operation in the alignment was expected,
     /// but it was not found.
-    MissingMatchOp { ref_coord: usize, state: PhmmState },
+    MissingMatchOp {
+        /// The reference index into which traversal entered.
+        ref_coord: usize,
+        /// The pHMM state corresponding to the next alignment operation, which
+        /// was expected to be [`PhmmState::Match`].
+        state:     PhmmState,
+    },
     /// The alignment ended within an insert or delete state or attempted to
     /// exit early from one of these states, rather than a match state as
     /// expected.
     InvalidEarlyExit {
+        /// The length of the reference corresponding to the pHMM.
         ref_len: usize,
+        /// The layer from which an early exit was attempted.
         layer:   DpIndex,
+        /// The state from which an early exit was attempted, which was expected
+        /// to be [`PhmmState::Match`].
         state:   PhmmState,
     },
 }
@@ -314,8 +334,12 @@ impl_err_conv!(LocalTraverseFromAlignError);
 /// traversal code. Clipping is instead inferred through the ranges in
 /// [`Alignment`].
 ///
+/// Similar to [`AlignOp`], the integers used to represent each variant
+/// correspond to the ASCII code for the character.
+///
 /// [`AlignmentStates`]: crate::alignment::AlignmentStates
 /// [`Alignment`]: crate::alignment::Alignment
+/// [`AlignOp`]: crate::alignment::AlignOp
 #[repr(u8)]
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
 pub enum InvalidTraverseOpError {

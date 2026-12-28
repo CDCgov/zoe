@@ -12,9 +12,9 @@ use crate::alignment::{
 };
 
 impl<C> Alignment<C> {
-    /// Re-computes the score for a particular alignment under the [`viterbi`]
-    /// algorithm. The score field of the alignment is not utilized (and could
-    /// be any type, such as `()`).
+    /// Re-computes the score for a particular alignment under the global
+    /// [`viterbi`] algorithm. The score field of the alignment is not utilized
+    /// (and could be any type, such as `()`).
     ///
     /// This is designed to give the exact same score as [`viterbi`] when the
     /// best `alignment` is passed, performing all arithmetic operations in the
@@ -33,9 +33,9 @@ impl<C> Alignment<C> {
         phmm.traverse(GlobalAlignmentVisitor::new(self, phmm, seq.as_ref())?)
     }
 
-    /// Re-computes the score for a particular alignment under the [`viterbi`]
-    /// algorithm. The score field of the alignment is not utilized (and could
-    /// be any type, such as `()`).
+    /// Re-computes the score for a particular alignment under the local
+    /// [`viterbi`] algorithm. The score field of the alignment is not utilized
+    /// (and could be any type, such as `()`).
     ///
     /// This is designed to give the exact same score as [`viterbi`] when the
     /// best `alignment` is passed, performing all arithmetic operations in the
@@ -54,9 +54,9 @@ impl<C> Alignment<C> {
         phmm.traverse(LocalAlignmentVisitor::new(self, phmm, seq.as_ref())?)
     }
 
-    /// Re-computes the score for a particular alignment under the [`viterbi`]
-    /// algorithm. The score field of the alignment is not utilized (and could
-    /// be any type, such as `()`).
+    /// Re-computes the score for a particular alignment under the domain
+    /// [`viterbi`] algorithm. The score field of the alignment is not utilized
+    /// (and could be any type, such as `()`).
     ///
     /// This is designed to give the exact same score as [`viterbi`] when the
     /// best `alignment` is passed, performing all arithmetic operations in the
@@ -75,9 +75,9 @@ impl<C> Alignment<C> {
         phmm.traverse(DomainAlignmentVisitor::new(self, phmm, seq.as_ref())?)
     }
 
-    /// Re-computes the score for a particular alignment under the [`viterbi`]
-    /// algorithm. The score field of the alignment is not utilized (and could
-    /// be any type, such as `()`).
+    /// Re-computes the score for a particular alignment under the semilocal
+    /// [`viterbi`] algorithm. The score field of the alignment is not utilized
+    /// (and could be any type, such as `()`).
     ///
     /// This is designed to give the exact same score as [`viterbi`] when the
     /// best `alignment` is passed, performing all arithmetic operations in the

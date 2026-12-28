@@ -177,6 +177,9 @@ impl<R: Read> FastaReader<R> {
     /// parsed bytes, which is cleared each time a newline is found. This is
     /// because leading whitespace must be preserved, but leading empty lines
     /// should not be.
+    ///
+    /// [`consume_first_header_symbol`]:
+    ///     FastaReader::consume_first_header_symbol
     #[cold]
     fn consume_first_header_symbol_leading_ws(&mut self) -> Result<Option<()>, FastaReaderError> {
         let mut line = Vec::new();

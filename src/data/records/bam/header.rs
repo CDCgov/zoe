@@ -17,7 +17,7 @@ use std::{
 /// `LN` value. Reference IDs are zero-based and follow the order of `@SQ`
 /// lines. Pass this header to [`configure`] and when encoding records. The
 /// header used to encode records must be the same as the header passed to
-/// `configure`.
+/// [`configure`].
 ///
 /// [`configure`]: crate::data::records::bam::writer::BamWriter::configure
 #[derive(Default)]

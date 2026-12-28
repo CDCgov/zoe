@@ -23,11 +23,12 @@
 //!    method creates the writer and serializes the header into the BGZF stream.
 //! 3. Choose one of two record-writing workflows:
 //!    - **Encode and write directly:** call [`write_record`] for each SAM
-//!      record. The writer uses the header passed to `configure` to encode it.
+//!      record. The writer uses the header passed to [`configure`] to encode
+//!      it.
 //!    - **Encode separately, then write:** call [`encode_record`] for each
 //!      record, then pass each resulting [`EncodedBamRecord`] to
 //!      [`write_encoded_record`]. The header used for encoding must be the same
-//!      as the header passed to `configure`. This separation lets callers
+//!      as the header passed to [`configure`]. This separation lets callers
 //!      encode records independently, for example with multiple encoding
 //!      threads, before writing them through a single writer.
 //! 4. Call [`finish`] to flush the BAM stream, append the BGZF EOF marker, and

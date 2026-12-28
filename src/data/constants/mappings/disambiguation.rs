@@ -3,7 +3,7 @@
 use crate::{data::err::impl_err_conv, iter_utils::ProcessResultsExt};
 use std::{error::Error, fmt::Display, ops::BitOr};
 
-/// A look-up table for disambiguating IUPAC nucleotides.
+/// A look-up table for disambiguating or merging IUPAC nucleotides.
 ///
 /// See the [IUPAC definitions](https://www.bioinformatics.org/sms/iupac.html)
 /// for more details.

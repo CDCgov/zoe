@@ -249,8 +249,7 @@ where
     /// ## Errors
     ///
     /// - [`MissingMatchOp`] if the start of the alignment within the pHMM is
-    ///   not the BEGIN or END layer (so a match state is entered), and the next
-    ///   state is not a match
+    ///   not the BEGIN or END layer and the next state is not a match
     /// - [`BadOp`] if the next operation is `N` or `P`
     ///
     /// [`BadOp`]: SemiLocalTraverseFromAlignError::BadOp

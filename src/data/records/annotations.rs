@@ -201,6 +201,8 @@ pub struct AnnotationIter<'a> {
 }
 
 impl<'a> AnnotationIter<'a> {
+    /// A helper function for [`AnnotationIter::next`] that returns a [`Result`]
+    /// rather than an [`Option`], to allow for a more readable implementation.
     fn next_helper(&mut self) -> std::io::Result<Option<&'a str>> {
         // Take the inner string (clearing the field to None) or abort. This
         // ensures errors abort the iterator
@@ -266,6 +268,9 @@ pub struct AnnotationIntoIter {
 }
 
 impl AnnotationIntoIter {
+    /// A helper function for [`AnnotationIntoIter::next`] that returns a
+    /// [`Result`] rather than an [`Option`], to allow for a more readable
+    /// implementation.
     fn next_helper(&mut self) -> std::io::Result<Option<String>> {
         // Take the inner string (clearing the field to None) or abort. This
         // ensures errors abort the iterator

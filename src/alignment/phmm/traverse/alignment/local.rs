@@ -73,7 +73,7 @@ where
     /// - [`QueryLenMismatch`] if the length of `query` and the query length in
     ///   `alignment` disagree
     /// - [`BadOp`] if both ranges of the alignment are empty and an operation
-    ///   is `N` or `P` in it
+    ///   in it is `N` or `P`
     ///
     /// [`ModelLenMismatch`]: LocalTraverseFromAlignError::ModelLenMismatch
     /// [`QueryLenMismatch`]: LocalTraverseFromAlignError::QueryLenMismatch
@@ -338,9 +338,12 @@ where
     ///
     /// ## Errors
     ///
-    /// [`BadOp`] is returned if the next operation is `N` or `P`.
+    /// - [`MissingMatchOp`] if the start of the alignment within the pHMM is
+    ///   not the BEGIN or END layer and the next state is not a match
+    /// - [`BadOp`] if the next operation is `N` or `P`
     ///
     /// [`BadOp`]: LocalTraverseFromAlignError::BadOp
+    /// [`MissingMatchOp`]: LocalTraverseFromAlignError::MissingMatchOp
     /// [`LocalModule`]: crate::alignment::phmm::modules::LocalModule
     fn enter_core(
         &mut self, module: &SemiLocalModule<T>, phmm: &LocalPhmm<T, S>,
