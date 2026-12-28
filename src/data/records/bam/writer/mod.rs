@@ -203,6 +203,7 @@ impl<W: Write, C: BlockCompressor> BamWriter<'_, W, C> {
                     record.metadata().ref_id,
                     record.metadata().bin,
                     record.metadata().ref_interval.as_ref(),
+                    record.metadata().is_unmapped,
                     (chunk_beg, chunk_end),
                 );
                 bai.update_last_coord(record.metadata().ref_id, record.metadata().pos0);

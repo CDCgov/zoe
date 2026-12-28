@@ -2,7 +2,11 @@
 //! are streamed).
 
 use crate::data::{
-    bam::{coordinate, error::{BamEncodingError, BamError, NumberSizeTarget}}, err::ResultWithErrorContext,
+    bam::{
+        coordinate,
+        error::{BamEncodingError, BamError, NumberSizeTarget},
+    },
+    err::ResultWithErrorContext,
 };
 use std::{
     collections::HashMap,
@@ -12,6 +16,8 @@ use std::{
     path::Path,
 };
 
+/// Magic bin number holding per-reference metadata
+const METADATA_BIN: u32 = 37450;
 /// Number of coordinate bits represented by one linear-index window.
 const LINEAR_INDEX_SHIFT: u32 = 14;
 /// Sentinel for empty linear offset.
@@ -86,7 +92,7 @@ impl BaiWriter {
 
     /// Adds the current record meta-data to the index.
     pub(super) fn add_record_to_index(
-        &mut self, ref_id: i32, bin: u16, ref_interval: Option<&Range<u32>>, chunk: (u64, u64),
+        &mut self, ref_id: i32, bin: u16, ref_interval: Option<&Range<u32>>, is_unmapped: bool, chunk: (u64, u64),
     ) {
         let Ok(ref_id) = usize::try_from(ref_id) else {
             self.index.n_no_coord += 1;
@@ -96,6 +102,8 @@ impl BaiWriter {
         let Some(reference) = self.index.references.get_mut(ref_id) else {
             return;
         };
+
+        reference.update_metadata(chunk, is_unmapped);
 
         let chunks = reference.bins.entry(bin).or_default();
         // Merge chunks sharing a compressed block or insert new chunk.
@@ -130,6 +138,8 @@ struct ReferenceIndex {
     bins:         HashMap<u16, Vec<(u64, u64)>>,
     /// Earliest chunk offset for each 16 KiB reference window.
     linear_index: Vec<u64>,
+    /// Pseudo-bin contents, or `None` if no record is placed on this reference.
+    metadata:     Option<ReferenceMetadata>,
 }
 
 impl ReferenceIndex {
@@ -157,7 +167,7 @@ impl ReferenceIndex {
     /// Returns an error if a section length exceeds the BAI field size or if
     /// writing fails.
     fn write_to<W: Write>(&self, writer: &mut W) -> Result<(), BamError> {
-        let n_bin = i32::try_from(self.bins.len()).map_err(|_| BamError::Index {
+        let n_bin = i32::try_from(self.bins.len() + usize::from(self.metadata.is_some())).map_err(|_| BamError::Index {
             source: BamEncodingError::SizeOverflow {
                 field:  "Number of bins",
                 target: NumberSizeTarget::MaxExclusive(1 << 31),
@@ -185,6 +195,17 @@ impl ReferenceIndex {
             for &chunk in chunks {
                 writer.write_all(&chunk.0.to_le_bytes())?;
                 writer.write_all(&chunk.1.to_le_bytes())?;
+            }
+        }
+
+        if let Some(metadata) = &self.metadata {
+            const N_CHUNK: i32 = 2;
+
+            writer.write_all(&METADATA_BIN.to_le_bytes())?;
+            writer.write_all(&N_CHUNK.to_le_bytes())?;
+
+            for value in [metadata.ref_beg, metadata.ref_end, metadata.n_mapped, metadata.n_unmapped] {
+                writer.write_all(&value.to_le_bytes())?;
             }
         }
 
@@ -217,8 +238,35 @@ impl ReferenceIndex {
             }
         }
 
-        // `update_linear_index` overwrites the last entry whenever it extends the
-        // index, so the reverse scan fills every gap.
+        // `update_linear_index` overwrites the last entry whenever it extends
+        // the index, so the reverse scan fills every gap.
         debug_assert!(self.linear_index.iter().all(|&offset| offset != EMPTY_LINEAR_OFFSET));
     }
+
+    fn update_metadata(&mut self, chunk: (u64, u64), is_unmapped: bool) {
+        let metadata = self.metadata.get_or_insert(ReferenceMetadata {
+            ref_beg:    chunk.0,
+            ref_end:    chunk.1,
+            n_mapped:   0,
+            n_unmapped: 0,
+        });
+
+        metadata.ref_end = chunk.1;
+
+        if is_unmapped {
+            metadata.n_unmapped += 1;
+        } else {
+            metadata.n_mapped += 1;
+        }
+    }
+}
+
+/// Contents of the metadata pseudo-bin for one reference.
+struct ReferenceMetadata {
+    /// Virtual offset where the first record on this reference starts.
+    ref_beg:    u64,
+    /// Virtual offset where the last record on this reference ends.
+    ref_end:    u64,
+    n_mapped:   u64,
+    n_unmapped: u64,
 }

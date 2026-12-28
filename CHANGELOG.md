@@ -16,6 +16,11 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 
 - `BamSorter::write_sorted` now uses a stable coordinate sort
 
+### Fixed
+
+- BAI indexes written by `BamWriter` now include metadata pseudo-bins with
+  per-reference mapped and unmapped counts.
+
 ### Removed
 
 - Removed deprecated code: `ProfileError::EmptySequence`, `nw_score_from_path`,

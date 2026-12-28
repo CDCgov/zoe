@@ -325,6 +325,7 @@ impl EncodedBamRecord {
             pos0:         prepared.pos0,
             bin:          prepared.bin,
             ref_interval: prepared.ref_interval,
+            is_unmapped:  prepared.flag.is_unmapped(),
         };
 
         Ok(Self { bytes, metadata })
@@ -386,4 +387,6 @@ pub(super) struct BamRecordMetadata {
     pub(super) bin:          u16,
     /// Checked half-open reference interval used for BAM/BAI indexing.
     pub(super) ref_interval: Option<Range<u32>>,
+    /// Whether the encoded record is unmapped
+    pub(super) is_unmapped:  bool,
 }
