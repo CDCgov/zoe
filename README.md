@@ -86,6 +86,7 @@ at the user's discretion.
 
 - **fuzzing**: This optional feature adds several testing features to Zoe, including [`Arbitrary`](https://docs.rs/arbitrary/latest/arbitrary/trait.Arbitrary.html) implementations for many of Zoe's data types to support fuzz testing. It also introduces many wrapper types with custom [`Arbitrary`](https://docs.rs/arbitrary/latest/arbitrary/trait.Arbitrary.html) implementations providing data with stronger assumptions.
 - **alignment-diagnostics**: An optional feature exposing additional alignment-related functions and internals, such as for testing.
+- **crc32fast**: This optional feature speeds up BAM writing by computing BGZF block checksums with the SIMD-accelerated [crc32fast](https://docs.rs/crc32fast/latest/crc32fast/) crate instead of the built-in lookup table.
 - ***Development features*** (of the format `dev-*`) are considered **unstable** and will be **removed** after completion of the work. Users should not rely on them. Functionality from the work may become available either without a feature or under a new feature name in a future release. Use the [internal documentation] to find information about development features.
 
 ## Notices

@@ -11,6 +11,8 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 - Added `BamSorter::write_sorted_by` for custom unstable sorting and conversion
   from `Vec<EncodedBamRecord>`. `EncodedBamRecord` now exposes `ref_id`, `pos`,
   and `qname` getters for custom comparisons
+- Added the optional `crc32fast` feature for faster BGZF checksums when writing
+  BAM files
 
 ### Changed
 

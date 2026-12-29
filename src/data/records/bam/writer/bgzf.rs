@@ -227,7 +227,7 @@ impl<W: Write, C: BlockCompressor> BgzfWriter<W, C> {
         let bsize = len
             .checked_add(30)
             .ok_or_else(|| std::io::Error::other("BGZF block size exceeds 64 KiB"))?;
-        let crc = crc32_table(payload);
+        let crc = crc32(payload);
 
         self.block.clear();
 
@@ -267,7 +267,7 @@ impl<W: Write, C: BlockCompressor> BgzfWriter<W, C> {
         let bsize = deflate_len
             .checked_add(25)
             .ok_or_else(|| std::io::Error::other("BGZF block size exceeds 64 KiB"))?;
-        let crc = crc32_table(payload);
+        let crc = crc32(payload);
 
         self.block.clear();
 
@@ -356,9 +356,18 @@ impl<W: Write, C: BlockCompressor> Write for BgzfWriter<W, C> {
     }
 }
 
+/// Returns the `CRC-32` checksum written in each BGZF block footer, computed by
+/// the [`crc32fast`] crate.
+#[cfg(feature = "crc32fast")]
+#[inline]
+fn crc32(bytes: &[u8]) -> u32 {
+    crc32fast::hash(bytes)
+}
+
 /// Returns the `CRC-32` checksum written in each BGZF block footer based on a
 /// lookup table for each byte.
-fn crc32_table(bytes: &[u8]) -> u32 {
+#[cfg(not(feature = "crc32fast"))]
+fn crc32(bytes: &[u8]) -> u32 {
     /// Initial CRC-32 polynomial.
     const CRC_INIT: u32 = 0xFFFF_FFFF;
     /// CRC-32 lookup table for each byte.
@@ -375,6 +384,7 @@ fn crc32_table(bytes: &[u8]) -> u32 {
 }
 
 /// Computes the lookup table for the `CRC-32` checksum for each byte.
+#[cfg(not(feature = "crc32fast"))]
 const fn make_crc_table() -> [u32; 256] {
     /// IEEE CRC-32 generator polynomial.
     const POLY: u32 = 0xEDB8_8320;

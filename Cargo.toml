@@ -50,6 +50,10 @@ fuzzing = ["dep:arbitrary"]
 # internals, such as for testing
 alignment-diagnostics = []
 
+# An optional feature that uses the SIMD-accelerated crc32fast crate to compute
+# the checksums of BGZF blocks when writing BAM files
+crc32fast = ["dep:crc32fast"]
+
 # Note: development features may be removed at any time.
 
 # An experimental feature exposing a pHMM writer with user-defined precision
@@ -72,13 +76,14 @@ rand = { version = "0.10", default-features = false, optional = true, features =
     "alloc",
     "std",
 ] }
+crc32fast = { version = "1", optional = true }
 
 [profile.release]
 strip = true
 lto = "thin"
 
 [package.metadata.docs.rs]
-features = ["rand", "fuzzing", "alignment-diagnostics"]
+features = ["rand", "fuzzing", "alignment-diagnostics", "crc32fast"]
 rustdoc-args = ["--html-in-header", "./assets/docs-header.html"]
 
 [[example]]
