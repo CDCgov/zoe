@@ -361,8 +361,11 @@ impl EncodedBamRecord {
         const READ_NAME_LEN_OFFSET: usize = 12;
         const READ_NAME_OFFSET: usize = 36;
         let name_len = usize::from(self.bytes[READ_NAME_LEN_OFFSET]);
-        std::str::from_utf8(&self.bytes[READ_NAME_OFFSET..READ_NAME_OFFSET + name_len - 1])
-            .expect("encoded read name is valid ASCII")
+        let bytes = &self.bytes[READ_NAME_OFFSET..READ_NAME_OFFSET + name_len - 1];
+
+        assert!(bytes.is_ascii(), "encoded read name must be valid ASCII");
+        // Safety: ASCII is valid UTF-8
+        unsafe { std::str::from_utf8_unchecked(bytes) }
     }
 
     /// Returns the indexing metadata associated with this encoded record.
