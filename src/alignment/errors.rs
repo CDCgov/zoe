@@ -4,9 +4,6 @@ use std::{error::Error, fmt};
 /// Errors that can occur when constructing a profile for alignment.
 #[derive(Debug)]
 pub enum ProfileError {
-    /// The provided sequence was empty.
-    #[deprecated(since = "0.0.37", note = "empty sequences are now supported")]
-    EmptySequence,
     /// The gap open weight was out of range (must be between -127 and 0).
     GapOpenOutOfRange { gap_open: i8 },
     /// The gap extend weight was out of range (must be between -127 and 0).
@@ -16,10 +13,8 @@ pub enum ProfileError {
 }
 
 impl fmt::Display for ProfileError {
-    #[allow(deprecated)]
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            ProfileError::EmptySequence => write!(f, "The provided sequence was empty"),
             ProfileError::GapOpenOutOfRange { gap_open } => {
                 write!(
                     f,

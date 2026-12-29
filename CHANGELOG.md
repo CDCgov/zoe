@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file. The format
 is roughly based on [Keep a Changelog], and this project tries to adheres to
 [Semantic Versioning].
 
+## [0.0.39] - TBD
+
+### Removed
+
+- Removed deprecated code: `ProfileError::EmptySequence`, `nw_score_from_path`,
+  `NwScoringError`, `sw_score_from_path`, and `SwScoringError`
+
 ## [0.0.38] - 2026-12-29
 
 ### Added
@@ -970,6 +977,7 @@ is roughly based on [Keep a Changelog], and this project tries to adheres to
 - **Added**: Initial internal release. Provides various readers and types for bioinformatics data manipulation.
 
 <!-- Versions -->
+[0.0.39]: https://github.com/CDCgov/zoe/compare/v0.0.38...v0.0.39
 [0.0.38]: https://github.com/CDCgov/zoe/compare/v0.0.37...v0.0.38
 [0.0.37]: https://github.com/CDCgov/zoe/compare/v0.0.36...v0.0.37
 [0.0.36]: https://github.com/CDCgov/zoe/compare/v0.0.35...v0.0.36

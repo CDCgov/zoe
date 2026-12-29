@@ -207,13 +207,11 @@ where
 ///
 /// Panics if `res` is an error.
 #[cfg(test)]
-#[allow(deprecated)]
 pub const fn unwrap_params<T, const S: usize>(res: Result<ScoreParams<T, S>, ProfileError>) -> ScoreParams<T, S>
 where
     T: AnyInt, {
     match res {
         Ok(params) => params,
-        Err(ProfileError::EmptySequence) => panic!("an empty sequence was provided"),
         Err(ProfileError::GapOpenOutOfRange { .. }) => panic!("gap_open must be in -127..=0"),
         Err(ProfileError::GapExtendOutOfRange { .. }) => panic!("gap_extend must be in -127..=0"),
         Err(ProfileError::BadGapWeights { .. }) => panic!("gap_extend must be greater than or equal to gap_open"),
